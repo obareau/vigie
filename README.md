@@ -163,8 +163,8 @@ swift build
 .build/debug/Vigie --selftest-play fichier.wav "XR18"
 .build/debug/Vigie --selftest-export ~/Music/Vigie     # exporte la première prise trouvée
 .build/debug/Vigie --selftest-aza                       # séances AZA que propose le menu
-VIGIE_TONE=9 VIGIE_TONE_GAIN=1.6   # notes trop fortes : essai de l'alerte de saturation
 VIGIE_TONE=9 build/Vigie.app/Contents/MacOS/Vigie   # l'app reçoit 9 s de notes toutes les 13 s
+VIGIE_TONE=9 VIGIE_TONE_GAIN=1.6 build/Vigie.app/Contents/MacOS/Vigie   # notes trop fortes : alerte de saturation
 ```
 
 ## Sous le capot
