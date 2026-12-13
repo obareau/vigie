@@ -10,6 +10,9 @@ if let i = args.firstIndex(of: "--selftest-auto") {
 if let i = args.firstIndex(of: "--selftest-retro") {
     exit(SelfTest.run(Array(args.dropFirst(i + 1)), auto: true, retro: true))
 }
+if let i = args.firstIndex(of: "--selftest-export") {
+    exit(SelfTest.export(Array(args[(i + 1)...])))
+}
 if let i = args.firstIndex(of: "--selftest-play") {
     exit(SelfTest.play(Array(args.dropFirst(i + 1))))
 }

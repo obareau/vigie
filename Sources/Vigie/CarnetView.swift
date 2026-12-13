@@ -185,6 +185,7 @@ struct TakeDetail: View {
     @ObservedObject var waves: WaveCache
     let entry: TakeEntry
     let askTrash: () -> Void
+    @Local private var exporting = false
 
     private var loaded: Bool { player.takeID == entry.id }
     private var missing: Bool { store.missing.contains(entry.id) }
@@ -219,6 +220,11 @@ struct TakeDetail: View {
                 Spacer()
                 Button(entry.star ? "★ FAVORI" : "☆ FAVORI") { store.update(entry.id) { $0.star.toggle() } }
                     .buttonStyle(FlatButton(active: entry.star))
+                Button("EXPORTER") { if loaded && player.playing { player.pause() }; exporting = true }
+                    .buttonStyle(FlatButton())
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(missing)
+                    .help("Mixage stéréo ou pistes séparées, toute la prise ou entre deux repères (⇧⌘E)")
                 Button("FINDER") { store.reveal(entry) }.buttonStyle(FlatButton()).disabled(missing)
                 Button("CORBEILLE") { askTrash() }.buttonStyle(FlatButton())
             }
@@ -266,6 +272,9 @@ struct TakeDetail: View {
                 .overlay(Rectangle().stroke(Theme.line, lineWidth: 1))
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
+        .sheet(isPresented: $exporting) {
+            ExportSheet(entry: entry, player: player) { exporting = false }
+        }
         .onAppear { waves.request(entry.files) }
         .onChange(of: entry.id) { _ in waves.request(entry.files) }
     }

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 
 /// Essais sans interface :
@@ -111,5 +112,37 @@ enum SelfTest {
         let w = WaveCache.load(URL(fileURLWithPath: path)) ?? []
         print("onde : \(w.count) colonnes, crête \(String(format: "%.1f", 20 * log10(Double(w.max() ?? 0)))) dB")
         return last > 0 ? 0 : 1
+    }
+
+    /// Vigie --selftest-export <dossier> : exporte la première prise à fiche
+    /// trouvée (mixage WAV, mixage M4A entre R1 et R2, pistes entre R1 et R2).
+    static func export(_ args: [String]) -> Int32 {
+        guard let dir = args.first else { print("✗ dossier ?"); return 1 }
+        guard let e = Sheets.scan(URL(fileURLWithPath: dir), skip: []).first else { print("✗ aucune fiche"); return 1 }
+        print("prise \(e.stem) · \(e.files.count) fichiers · \(String(format: "%.2f", e.seconds)) s · repères \(e.markers)")
+        let tracks = e.files.enumerated().map { i, p in MixTrack(url: URL(fileURLWithPath: p), label: e.labels[i]) }
+        let b = Exporter.bounds(e)
+        let r1 = b.count > 2 ? b[1] : b[0], r2 = b.count > 3 ? b[2] : b[b.count - 1]
+        let jobs: [ExportJob] = [
+            ExportJob(entry: e, kind: .mix, format: .wav, tracks: tracks, start: 0, end: e.seconds, rangeTag: ""),
+            ExportJob(entry: e, kind: .mix, format: .m4a, tracks: tracks.enumerated().map { i, t in
+                var t = t; t.pan = i == 0 ? -1 : 0.5; t.gainDB = i == 0 ? 6 : -6; return t },
+                      start: r1.t, end: r2.t, rangeTag: "\(r1.tag)-\(r2.tag)", normalize: true),
+            ExportJob(entry: e, kind: .stems, format: .wav, tracks: tracks, start: r1.t, end: r2.t, rangeTag: "\(r1.tag)-\(r2.tag)"),
+        ]
+        for j in jobs {
+            do {
+                let r = try Exporter.run(j) { _ in }
+                for u in r.urls {
+                    let f = try AVAudioFile(forReading: u)
+                    let peak = WaveCache.load(u, bins: 1)?.first ?? 0
+                    print(String(format: "✓ %@ · %.2f s · %d can. · %.0f Hz · crête %.1f dB · atténuation %.1f dB · repères %@",
+                                 u.lastPathComponent, Double(f.length) / f.fileFormat.sampleRate, f.fileFormat.channelCount,
+                                 f.fileFormat.sampleRate, 20 * log10(max(peak, 1e-9)), r.attenuationDB,
+                                 u.pathExtension == "wav" ? "\(Wav.readCues(u).map { String(format: "%.2f", $0) })" : "—"))
+                }
+            } catch { print("✗ \(j.kind.rawValue) : \(error)"); return 1 }
+        }
+        return 0
     }
 }

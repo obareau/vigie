@@ -54,6 +54,16 @@ Les repères sont écrits **dans les WAV eux-mêmes** (chunk `cue` + étiquettes
 
 Pendant une prise, Vigie tient un petit journal de ce qu'il est en train d'écrire. Si l'app est tuée, si le Mac redémarre ou s'éteint en pleine prise, les WAV restent sur le disque mais leur en-tête annonce 0 seconde. Au lancement suivant, Vigie les répare (tailles de l'en-tête recalculées sur ce qui a réellement été écrit), remet les repères et ajoute la prise au carnet avec le badge **RÉCUP.**
 
+## Export
+
+**EXPORTER** (⇧⌘E) sur une prise ouverte :
+
+- **Mixage stéréo** : niveau (−30 à +12 dB) et panoramique par piste, pistes à cocher (reprend les muets et solos de la réécoute). En **WAV 24 bits** ou en **AAC M4A** (256 kbit/s, pour le téléphone ou un envoi). Un mixage qui saturerait est baissé juste ce qu'il faut (crête à −1 dBFS), et la fenêtre dit de combien ; **NORMALISER** met la crête à −1 dBFS dans tous les cas.
+- **Pistes séparées** : chaque piste découpée telle quelle, en WAV 24 bits, pour la reprendre dans un DAW.
+- **Passage** : toute la prise, ou d'un repère à un autre (du début ou jusqu'à la fin). Les repères compris dans le passage suivent dans les WAV, recalés sur son début.
+
+Les fichiers vont dans un dossier `Exports/` à côté de la prise, nommés d'après elle : `…_18h55m40_R1-R3_mix.m4a`, `…_18h55m40_R1-R3_T03_Basse.wav`. Rien n'est jamais écrasé, et la prise d'origine n'est jamais modifiée.
+
 ## Sauvegarde
 
 **Une fiche à côté de chaque prise.** Avec ses WAV, chaque prise a sa fiche `…_18h55m40.vigie.json` : session, date, pistes, durée, repères, note, favori. Elle est tenue à jour quand tu changes une note ou une étoile. Le dossier des prises se décrit donc tout seul, sans dépendre du carnet de l'app.
@@ -81,6 +91,7 @@ Dans la fenêtre :
 | ⌘R | Enregistrer / arrêter |
 | ⌘K | Garder les dernières minutes |
 | ⌘E | Poser un repère |
+| ⇧⌘E | Exporter la prise ouverte |
 | ⌘P | Lire / pause la prise ouverte |
 | ⌘L | Réécouter la dernière prise |
 
@@ -125,6 +136,7 @@ swift build
 .build/debug/Vigie --selftest-auto "XR18" /tmp/v 1,2 # autorec sur des notes injectées
 .build/debug/Vigie --selftest-retro "iD4"           # mémoire tampon et GARDER
 .build/debug/Vigie --selftest-play fichier.wav "XR18"
+.build/debug/Vigie --selftest-export ~/Music/Vigie     # exporte la première prise trouvée
 VIGIE_TONE=9 build/Vigie.app/Contents/MacOS/Vigie   # l'app reçoit 9 s de notes toutes les 13 s
 ```
 
@@ -141,6 +153,7 @@ L'audio est lu par Core Audio (AUHAL) à la fréquence native de l'interface. Le
 | `Wav.swift` | Lecture des chunks RIFF, réparation, écriture et lecture des repères |
 | `Naming.swift` | Noms de fichiers et dossiers |
 | `Carnet.swift` | Carnet, sauvegarde JSON, journal de prise et récupération |
+| `Export.swift`, `ExportView.swift` | Mixage stéréo, découpe des pistes, fenêtre d'export |
 | `Backup.swift` | Fiches de prise, relecture du dossier, copie sur un second disque |
 | `Player.swift` | Réécoute multipiste (AVAudioEngine), ondes calculées avec vDSP |
 | `Store.swift` | État de l'app, réglages, liens entre moteur et interface |
