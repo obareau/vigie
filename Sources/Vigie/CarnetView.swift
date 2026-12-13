@@ -174,6 +174,8 @@ struct TakeRow: View {
         .background(selected ? Theme.accent.opacity(0.10) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture { store.selectedID = entry.id }
+        .draggableFile(missing ? nil : Drag.takeFile(entry))
+        .help("Glisser : dernier mixage exporté de la prise (sinon sa première piste), vers le Journal d'AZA, le Finder ou un DAW")
     }
 }
 
@@ -287,6 +289,9 @@ struct TakeDetail: View {
         HStack(spacing: 6) {
             Text(label).font(Theme.mono(9, .bold)).lineLimit(1).truncationMode(.tail)
                 .frame(width: 110, alignment: .leading)
+                .contentShape(Rectangle())
+                .draggableFile(URL(fileURLWithPath: path))
+                .help("Glisser cette piste (WAV) vers le Journal d'AZA, le Finder ou un DAW")
             Button("M") { ensureLoaded(); player.toggleMute(i) }
                 .buttonStyle(FlatButton(active: loaded && player.muted.contains(i)))
                 .help("Couper cette piste")

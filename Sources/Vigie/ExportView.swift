@@ -105,6 +105,14 @@ struct ExportSheet: View {
                             .font(Theme.mono(9)).foregroundColor(Theme.accent)
                     }
                 }
+                if r.urls.count == 1 {
+                    Text("⠿ GLISSER").font(Theme.mono(9, .bold)).foregroundColor(Theme.accent)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .overlay(Rectangle().stroke(Theme.accent, lineWidth: 1))
+                        .contentShape(Rectangle())
+                        .draggableFile(r.urls[0])
+                        .help("Glisser le fichier exporté vers une entrée du Journal d'AZA, le Finder ou un DAW")
+                }
                 Button("FINDER") { NSWorkspace.shared.activateFileViewerSelecting(r.urls) }.buttonStyle(FlatButton())
             } else if let f = failure {
                 Text(f).font(Theme.mono(10)).foregroundColor(Theme.accent).lineLimit(2)

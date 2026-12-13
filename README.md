@@ -71,6 +71,8 @@ Les fichiers vont dans un dossier `Exports/` à côté de la prise, nommés d'ap
 1. Le menu **AZA** à côté du nom de session liste les séances AZA des 7 derniers jours. En choisir une prend son nom de prise (`MFRSBX_1`, ou son titre s'il n'y en a pas) comme nom de session : **AZA #12** s'affiche, et chaque prise retient le numéro de la séance dans sa fiche.
 2. Dans AZA (1.15 et plus), la fiche de la séance affiche ses **Prises Vigie** : heure, durée, pistes, repères, favori, note, avec écoute et Finder.
 
+3. **Glisser** un mixage vers une entrée du **Journal d'AZA** : la poignée **⠿ GLISSER** après un export, ou directement une ligne du carnet (elle donne le dernier mixage de la prise, sinon sa première piste). Le nom d'une piste, dans le détail, se glisse aussi (son WAV). AZA copie le fichier dans ses médias ; ça marche aussi vers le Finder ou un DAW.
+
 Chaque app lit l'autre et n'écrit que chez elle : Vigie lit le fichier d'AZA (même dans iCloud Drive) sans jamais y écrire. Taper un autre nom de session défait le lien. Le menu n'apparaît que si AZA est sur ce Mac.
 
 ## Sauvegarde
@@ -164,6 +166,7 @@ L'audio est lu par Core Audio (AUHAL) à la fréquence native de l'interface. Le
 | `Naming.swift` | Noms de fichiers et dossiers |
 | `Carnet.swift` | Carnet, sauvegarde JSON, journal de prise et récupération |
 | `Export.swift`, `ExportView.swift` | Mixage stéréo, découpe des pistes, fenêtre d'export |
+| `Drag.swift` | Glisser prises, pistes et mixages hors de Vigie |
 | `AZALink.swift` | Lecture des séances AZA (menu AZA) |
 | `Backup.swift` | Fiches de prise, relecture du dossier, copie sur un second disque |
 | `Player.swift` | Réécoute multipiste (AVAudioEngine), ondes calculées avec vDSP |
