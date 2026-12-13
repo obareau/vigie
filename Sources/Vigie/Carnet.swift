@@ -18,6 +18,25 @@ struct TakeEntry: Codable, Identifiable, Hashable {
     var markers: [Double] = []
     var recovered = false
     var azaSession: Int?        // identifiant de la session AZA liée
+    var peaks: [Float] = []     // crête par piste (linéaire), vide pour une prise d'avant 1.5
+    var clipped: [Int] = []     // pistes qui ont saturé
+    var clipTimes: [Double] = [] // instants de saturation (s)
+
+    var saturated: Bool { !clipped.isEmpty }
+    /// Instants de saturation regroupés : ceux à moins de 1,5 s d'écart forment une plage.
+    var clipRanges: [(start: Double, end: Double)] {
+        var out: [(start: Double, end: Double)] = []
+        for t in clipTimes.sorted() {
+            if let last = out.last, t - last.end <= 1.5 { out[out.count - 1].end = t } else { out.append((t, t)) }
+        }
+        return out
+    }
+    func clipRangeText(_ r: (start: Double, end: Double), _ fmt: (Double) -> String) -> String {
+        r.end - r.start < 0.5 ? fmt(r.start) : fmt(r.start) + "–" + fmt(r.end + 1)
+    }
+    func peakDB(_ i: Int) -> Double? {
+        i < peaks.count ? Double(20 * log10(max(peaks[i], 1e-6))) : nil
+    }
 
     init() {}
 
@@ -33,6 +52,9 @@ struct TakeEntry: Codable, Identifiable, Hashable {
         auto = r.info.auto
         retro = r.info.retro
         markers = r.markers
+        peaks = r.peaks
+        clipped = r.clips.indices.filter { r.clips[$0] > 0 }
+        clipTimes = r.clipTimes
     }
 
     init(from d: Decoder) throws {
@@ -53,6 +75,9 @@ struct TakeEntry: Codable, Identifiable, Hashable {
         markers = get(.markers, [])
         recovered = get(.recovered, false)
         azaSession = (try? c.decodeIfPresent(Int.self, forKey: .azaSession)) ?? nil
+        peaks = get(.peaks, [])
+        clipped = get(.clipped, [])
+        clipTimes = get(.clipTimes, [])
     }
 
     var urls: [URL] { files.map { URL(fileURLWithPath: $0) } }

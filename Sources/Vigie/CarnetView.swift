@@ -1,6 +1,6 @@
 import SwiftUI
 
-private enum Fmt {
+enum Fmt {
     static let hour: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; return f }()
     static let day: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "EEEE d MMMM yyyy"; return f
@@ -157,6 +157,11 @@ struct TakeRow: View {
                 Text("AUTO").font(Theme.mono(8, .bold)).foregroundColor(Theme.muted)
                     .padding(.horizontal, 3).overlay(Rectangle().stroke(Theme.line, lineWidth: 1))
             }
+            if entry.saturated {
+                Text("SAT.").font(Theme.mono(8, .bold)).foregroundColor(Theme.bg)
+                    .padding(.horizontal, 3).background(Theme.alarm)
+                    .help("Saturée : " + entry.clipped.compactMap { $0 < entry.labels.count ? entry.labels[$0] : nil }.joined(separator: ", "))
+            }
             if missing {
                 Text("ABSENTE").font(Theme.mono(8, .bold)).foregroundColor(Theme.accent)
             }
@@ -245,6 +250,19 @@ struct TakeDetail: View {
                 .frame(maxHeight: entry.files.count > 4 ? 250 : CGFloat(entry.files.count) * (laneHeight + 3))
             }
 
+            if !entry.clipTimes.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        Text(Theme.spaced("saturée")).font(Theme.mono(9, .bold)).foregroundColor(Theme.alarm)
+                        ForEach(Array(entry.clipRanges.prefix(20).enumerated()), id: \.offset) { _, r in
+                            Button("⚠ " + entry.clipRangeText(r, Fmt.dur)) { ensureLoaded(); if loaded { player.seek(max(0, r.start - 1)) } }
+                                .buttonStyle(FlatButton())
+                                .help("Réécouter une seconde avant la saturation")
+                        }
+                    }
+                }
+            }
+
             if !entry.markers.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -292,6 +310,15 @@ struct TakeDetail: View {
                 .contentShape(Rectangle())
                 .draggableFile(URL(fileURLWithPath: path))
                 .help("Glisser cette piste (WAV) vers le Journal d'AZA, le Finder ou un DAW")
+            if let db = entry.peakDB(i) {
+                let clip = entry.clipped.contains(i)
+                Text(clip ? "SAT" : String(format: "%.0f", db))
+                    .font(Theme.mono(9, .bold))
+                    .foregroundColor(clip ? Theme.bg : db > -3 ? Theme.accent : Theme.muted)
+                    .frame(width: 30)
+                    .background(clip ? Theme.alarm : Color.clear)
+                    .help(clip ? String(format: "Saturée (crête %.1f dBFS)", db) : String(format: "Crête %.1f dBFS", db))
+            }
             Button("M") { ensureLoaded(); player.toggleMute(i) }
                 .buttonStyle(FlatButton(active: loaded && player.muted.contains(i)))
                 .help("Couper cette piste")

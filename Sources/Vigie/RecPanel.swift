@@ -60,15 +60,15 @@ struct RecBar: View {
                 HStack(spacing: 12) {
                     Text(clock(live.elapsed))
                         .font(Theme.mono(30, .bold))
-                        .foregroundColor(store.recording ? Theme.accent : Theme.dim)
+                        .foregroundColor(store.recording ? (live.saturating.isEmpty ? Theme.accent : Theme.alarm) : Theme.dim)
                     if store.recording {
                         Text(store.current?.auto == true ? "● AUTO" : "● REC")
                             .font(Theme.mono(11, .bold)).foregroundColor(Theme.accent)
                     }
                 }
                 Text(status)
-                    .font(Theme.mono(10))
-                    .foregroundColor(store.recording ? Theme.ink : (store.auto ? Theme.accent : Theme.muted))
+                    .font(Theme.mono(10, saturating ? .bold : .regular))
+                    .foregroundColor(saturating ? Theme.alarm : store.recording ? Theme.ink : (store.auto ? Theme.accent : Theme.muted))
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -113,12 +113,15 @@ struct RecBar: View {
             .fixedSize()
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(store.recording ? Theme.accent.opacity(0.07) : Color.clear)
+        .background(saturating ? Theme.alarm.opacity(0.18) : store.recording ? Theme.accent.opacity(0.07) : Color.clear)
     }
+
+    private var saturating: Bool { store.recording && !live.saturating.isEmpty }
 
     private var canKeep: Bool { !store.recording && live.retro > 0.5 }
 
     private var status: String {
+        if saturating { return "⚠ SATURE · " + live.saturating.joined(separator: " · ") }
         if store.recording, let c = store.current { return "\(Naming.time(c.date)) · \(c.files.count) fichier\(c.files.count > 1 ? "s" : "")" + (live.markers.isEmpty ? "" : " · ◆\(live.markers.count)") }
         if store.auto { return "EN VEILLE · seuil \(Int(store.thresholdDB)) dB · pré-roll \(Int(store.preroll)) s" }
         return "MANUEL · ⌘R pour enregistrer"
@@ -158,6 +161,18 @@ struct LiveStrip: View {
                            ? live.markers.map { $0 / (Double(live.wave.count) * Recorder.blockSeconds) } : [])
                 .frame(height: 56)
                 .background(Theme.panel)
+                .overlay {
+                    if store.recording && !live.saturating.isEmpty {
+                        Text("⚠  SATURE  ·  \(live.saturating.joined(separator: " · "))  ·  BAISSE LE GAIN")
+                            .font(Theme.mono(15, .bold)).foregroundColor(Theme.bg)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .padding(.horizontal, 14).padding(.vertical, 6)
+                            .background(Theme.alarm)
+                            .opacity(Int(live.elapsed * 2) % 2 == 0 ? 1 : 0.75)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .overlay(Rectangle().stroke(store.recording && !live.saturating.isEmpty ? Theme.alarm : Color.clear, lineWidth: 2))
                 .overlay(Rectangle().stroke(store.recording ? Theme.accent.opacity(0.6) : Theme.line, lineWidth: 1))
         }
         .padding(.horizontal, 18).padding(.bottom, 12)

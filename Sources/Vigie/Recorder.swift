@@ -35,6 +35,9 @@ struct TakeResult {
     let rate: Double
     let overview: [UInt8]
     var markers: [Double] = []
+    var peaks: [Float] = []         // crête par fichier (linéaire, 1 = 0 dBFS)
+    var clips: [Int] = []           // blocs saturés par fichier
+    var clipTimes: [Double] = []    // instants de saturation (s), à 1 s d'écart au moins
 }
 
 enum RecEvent {
@@ -76,6 +79,12 @@ final class Recorder {
     private var blockFrames = 2400
     private struct Acc { var peak: Float = 0; var fill = 0 }
     private var recentAcc = Acc(), takeAcc = Acc()
+    /// Au-delà, l'échantillon est considéré comme écrêté (−0,02 dBFS).
+    static let clipLevel: Float = 0.998
+    private var takePeak: [Float] = []
+    private var takeClips: [Int] = []
+    private var clipTimes: [Double] = []
+    private var lastClip: Int64 = -1
 
     // Partagé avec la file principale, sous verrou.
     private let lock = NSLock()
@@ -83,6 +92,7 @@ final class Recorder {
     private var recentRing = [Float](repeating: 0, count: 200)   // 10 s
     private var recentPos = 0
     private var retroSeconds: Double = 0
+    private var clipLive: Set<Int> = []                          // fichiers saturés dans la prise en cours
 
     var channels: Int { input.channels }
     var sampleRate: Double { input.sampleRate }
@@ -190,6 +200,12 @@ final class Recorder {
     /// début. Sans effet pendant une prise.
     func keepRecent() {
         queue.async { self.drain(); self.retro() }
+    }
+
+    /// Fichiers de la prise en cours qui ont saturé (lus par l'interface).
+    var clippedNow: Set<Int> {
+        lock.lock(); defer { lock.unlock() }
+        return clipLive
     }
 
     /// Secondes disponibles pour le rattrapage (lues par l'interface).
@@ -324,8 +340,11 @@ final class Recorder {
         }
         outs = made
         written = 0; silent = 0; failed = false; cooldown = false
-        lock.lock(); takeWave = []; lock.unlock()
+        lock.lock(); takeWave = []; clipLive = []; lock.unlock()
         takeAcc = Acc()
+        takePeak = Array(repeating: 0, count: made.count)
+        takeClips = Array(repeating: 0, count: made.count)
+        clipTimes = []; lastClip = -1
         markers = []
         var info = TakeInfo(date: date, session: config.session, stem: plan.stem,
                             files: plan.files.map(\.url), labels: plan.files.map(\.label), auto: auto)
@@ -400,7 +419,9 @@ final class Recorder {
         lock.lock(); let wave = takeWave; lock.unlock()
         var r = TakeResult(info: info, frames: written, rate: sampleRate, overview: Self.overview(wave))
         r.markers = markers
+        r.peaks = takePeak; r.clips = takeClips; r.clipTimes = clipTimes
         markers = []
+        lock.lock(); clipLive = []; lock.unlock()
         return r
     }
 
@@ -449,7 +470,27 @@ final class Recorder {
                 return
             }
         }
+        measure(src, n)
         written += Int64(n)
+    }
+
+    /// Crête et saturation de ce qui vient d'être écrit, fichier par fichier.
+    private func measure(_ src: UnsafeMutablePointer<UnsafeMutablePointer<Float>?>, _ n: Int) {
+        var hit = false
+        for (i, o) in outs.enumerated() where i < takePeak.count {
+            var m: Float = 0
+            for ch in o.chans { if let p = src[ch] { var v: Float = 0; vDSP_maxmgv(p, 1, &v, vDSP_Length(n)); m = max(m, v) } }
+            takePeak[i] = max(takePeak[i], m)
+            if m >= Self.clipLevel {
+                takeClips[i] += 1
+                hit = true
+                lock.lock(); clipLive.insert(i); lock.unlock()
+            }
+        }
+        if hit, lastClip < 0 || written - lastClip >= Int64(sampleRate), clipTimes.count < 100 {
+            clipTimes.append(Double(written) / sampleRate)
+            lastClip = written
+        }
     }
 
     /// Résumé de 600 colonnes, en dB ramenés à 0…255, pour la liste du carnet.

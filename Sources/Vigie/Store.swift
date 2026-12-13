@@ -90,6 +90,7 @@ final class Live: ObservableObject {
     @Published var recent: [Float] = []   // 10 dernières secondes hors prise
     @Published var retro: Double = 0      // secondes que « garder » écrirait
     @Published var markers: [Double] = [] // repères de la prise en cours (s)
+    @Published var saturating: [String] = [] // pistes qui ont saturé dans la prise en cours
 }
 
 final class Store: ObservableObject {
@@ -235,8 +236,10 @@ final class Store: ObservableObject {
         // Essai : VIGIE_TONE=<s> injecte <s> secondes de notes, puis 4 s de silence, en boucle.
         if let v = ProcessInfo.processInfo.environment["VIGIE_TONE"] {
             let len = max(1, Double(v) ?? 1.5)
+            // VIGIE_TONE_GAIN=1.6 : notes trop fortes, pour essayer l'alerte de saturation.
+            let gain = Float(ProcessInfo.processInfo.environment["VIGIE_TONE_GAIN"] ?? "") ?? 0.5
             let t = Timer(timeInterval: len + 4, repeats: true) { [weak self] _ in
-                self?.recorder.injectTone(seconds: len, amplitude: 0.5)
+                self?.recorder.injectTone(seconds: len, amplitude: gain)
             }
             RunLoop.main.add(t, forMode: .common)
         }
@@ -406,6 +409,7 @@ final class Store: ObservableObject {
             live.markers = []
             live.wave = []
             live.elapsed = 0
+            live.saturating = []
             message = nil
             recActivity = ProcessInfo.processInfo.beginActivity(
                 options: [.idleSystemSleepDisabled, .suddenTerminationDisabled], reason: "Vigie enregistre")
@@ -440,6 +444,13 @@ final class Store: ObservableObject {
         recActivity = nil
         var entry = TakeEntry(r)
         if let a = aza, a.name == entry.session { entry.azaSession = a.id }
+        live.saturating = []
+        if entry.saturated {
+            let names = entry.clipped.compactMap { $0 < entry.labels.count ? entry.labels[$0] : nil }.joined(separator: ", ")
+            let ranges = entry.clipRanges
+            let when = ranges.prefix(4).map { entry.clipRangeText($0, Fmt.dur) }.joined(separator: ", ") + (ranges.count > 4 ? "…" : "")
+            message = "Prise \(Naming.time(entry.date)) saturée : \(names) (à \(when)). Baisse le gain sur la machine ou l'interface."
+        }
         carnet.insert(entry, at: 0)
         waves.forget(entry.files)
         if !player.playing { selectedID = entry.id }
@@ -644,6 +655,12 @@ final class Store: ObservableObject {
             }
             live.levels = next
             if clipped { live.clips = clips }
+        }
+        if recording, let cur = current {
+            let hit = recorder.clippedNow
+            if hit.count != live.saturating.count {
+                live.saturating = hit.sorted().compactMap { $0 < cur.labels.count ? cur.labels[$0] : nil }
+            }
         }
         if recording, let s = current?.date {
             live.elapsed = Date().timeIntervalSince(s)

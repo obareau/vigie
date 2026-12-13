@@ -10,6 +10,8 @@ enum Theme {
     static let dim = Color(hex: 0x484848)
     static let panel = Color(hex: 0x111111)
     static let muted = Color(hex: 0xF2F2F2).opacity(0.5)
+    /// Seule exception à l'accent unique : l'alarme de saturation.
+    static let alarm = Color(hex: 0xEF4444)
 
     static func mono(_ size: CGFloat = 11, _ weight: Font.Weight = .regular) -> Font {
         .custom("Menlo", size: size).weight(weight)

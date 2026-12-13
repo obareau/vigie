@@ -21,6 +21,8 @@ enum SelfTest {
             switch e {
             case .started(let i): print("▸ début \(i.stem) \(i.auto ? "(auto)" : "")")
             case .ended(let r): print("■ fin \(r.info.stem) : \(String(format: "%.2f", Double(r.frames) / r.rate)) s, aperçu \(r.overview.count) colonnes, crête \(String(format: "%.1f", Double(r.overview.max() ?? 0) / 255 * 60 - 60)) dB")
+                print("  crêtes : " + r.peaks.map { String(format: "%.1f", 20 * log10(max($0, 1e-6))) }.joined(separator: " / ")
+                      + " dBFS · saturés : \(r.clips) · instants : \(r.clipTimes.map { String(format: "%.2f", $0) })")
             case .marker(let t): print("◆ repère à \(String(format: "%.2f", t)) s")
             case .error(let m): print("✗ \(m)")
             }
@@ -58,8 +60,9 @@ enum SelfTest {
                 wait(1.0)
                 // Deux « notes » de 1 s injectées, séparées de 4 s ; le reste
                 // du temps, le bruit de fond réel de l'interface (sous le seuil).
+                let gain = Float(ProcessInfo.processInfo.environment["VIGIE_TONE_GAIN"] ?? "") ?? 0.3
                 for _ in 0..<2 {
-                    rec.injectTone(seconds: 1, amplitude: 0.3)
+                    rec.injectTone(seconds: 1, amplitude: gain)
                     wait(4.5)
                 }
             } else {

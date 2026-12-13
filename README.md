@@ -44,6 +44,16 @@ Toutes les prises s'empilent par jour, avec leur onde. Une prise s'ouvre en dess
 - **favori**, **note** libre (patch, tonalité, tempo, idée à reprendre…), **corbeille** (vers la corbeille du Mac, jamais d'effacement définitif) ;
 - filtres **★** et **SESSION**, recherche dans les notes, **▶ DERNIÈRE** (⌘L) pour réécouter la prise qu'on vient de jouer.
 
+## Saturation
+
+Une prise saturée ne se rattrape pas : Vigie le dit pendant qu'on joue, en grand, pour qu'on le voie les mains sur les machines.
+
+- **Pendant la prise** : dès qu'une piste écrête (−0,02 dBFS), un bandeau rouge clignote sur l'onde, *SATURE · T03-04 Pads · BAISSE LE GAIN*, et le chrono passe au rouge. Seules les pistes concernées sont nommées.
+- **À la fin** : un message résume la prise (pistes et moments saturés).
+- **Dans le carnet** : marque **SAT.** sur la ligne ; dans le détail, la crête de chaque piste en dBFS (orange au-dessus de −3), **SAT** en rouge sur celles qui ont saturé, et les moments saturés, regroupés en plages (**⚠ 0:41–0:52**), qui ramènent la réécoute une seconde avant.
+
+La mesure porte sur ce qui est écrit dans les fichiers. Les crêtes et les moments saturés vont aussi dans la fiche `.vigie.json` de la prise. Le petit **CLIP** de chaque entrée reste là pour régler les gains hors prise.
+
 ## Repères
 
 **REPÈRE** (⌘E) pose un repère à l'instant présent de la prise : le refrain qui marche, le moment où le filtre s'ouvre. En relecture, il se pose à la position du curseur.
@@ -153,6 +163,7 @@ swift build
 .build/debug/Vigie --selftest-play fichier.wav "XR18"
 .build/debug/Vigie --selftest-export ~/Music/Vigie     # exporte la première prise trouvée
 .build/debug/Vigie --selftest-aza                       # séances AZA que propose le menu
+VIGIE_TONE=9 VIGIE_TONE_GAIN=1.6   # notes trop fortes : essai de l'alerte de saturation
 VIGIE_TONE=9 build/Vigie.app/Contents/MacOS/Vigie   # l'app reçoit 9 s de notes toutes les 13 s
 ```
 
