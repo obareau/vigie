@@ -64,6 +64,15 @@ Pendant une prise, Vigie tient un petit journal de ce qu'il est en train d'écri
 
 Les fichiers vont dans un dossier `Exports/` à côté de la prise, nommés d'après elle : `…_18h55m40_R1-R3_mix.m4a`, `…_18h55m40_R1-R3_T03_Basse.wav`. Rien n'est jamais écrasé, et la prise d'origine n'est jamais modifiée.
 
+## Avec AZA
+
+[AZA](https://github.com/obareau/aza-sessions) est le journal de séances. Les deux apps se répondent par le **nom de prise** :
+
+1. Le menu **AZA** à côté du nom de session liste les séances AZA des 7 derniers jours. En choisir une prend son nom de prise (`MFRSBX_1`, ou son titre s'il n'y en a pas) comme nom de session : **AZA #12** s'affiche, et chaque prise retient le numéro de la séance dans sa fiche.
+2. Dans AZA (1.15 et plus), la fiche de la séance affiche ses **Prises Vigie** : heure, durée, pistes, repères, favori, note, avec écoute et Finder.
+
+Chaque app lit l'autre et n'écrit que chez elle : Vigie lit le fichier d'AZA (même dans iCloud Drive) sans jamais y écrire. Taper un autre nom de session défait le lien. Le menu n'apparaît que si AZA est sur ce Mac.
+
 ## Sauvegarde
 
 **Une fiche à côté de chaque prise.** Avec ses WAV, chaque prise a sa fiche `…_18h55m40.vigie.json` : session, date, pistes, durée, repères, note, favori. Elle est tenue à jour quand tu changes une note ou une étoile. Le dossier des prises se décrit donc tout seul, sans dépendre du carnet de l'app.
@@ -137,6 +146,7 @@ swift build
 .build/debug/Vigie --selftest-retro "iD4"           # mémoire tampon et GARDER
 .build/debug/Vigie --selftest-play fichier.wav "XR18"
 .build/debug/Vigie --selftest-export ~/Music/Vigie     # exporte la première prise trouvée
+.build/debug/Vigie --selftest-aza                       # séances AZA que propose le menu
 VIGIE_TONE=9 build/Vigie.app/Contents/MacOS/Vigie   # l'app reçoit 9 s de notes toutes les 13 s
 ```
 
@@ -154,6 +164,7 @@ L'audio est lu par Core Audio (AUHAL) à la fréquence native de l'interface. Le
 | `Naming.swift` | Noms de fichiers et dossiers |
 | `Carnet.swift` | Carnet, sauvegarde JSON, journal de prise et récupération |
 | `Export.swift`, `ExportView.swift` | Mixage stéréo, découpe des pistes, fenêtre d'export |
+| `AZALink.swift` | Lecture des séances AZA (menu AZA) |
 | `Backup.swift` | Fiches de prise, relecture du dossier, copie sur un second disque |
 | `Player.swift` | Réécoute multipiste (AVAudioEngine), ondes calculées avec vDSP |
 | `Store.swift` | État de l'app, réglages, liens entre moteur et interface |

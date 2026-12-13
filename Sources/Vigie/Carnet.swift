@@ -17,6 +17,7 @@ struct TakeEntry: Codable, Identifiable, Hashable {
     var note = ""
     var markers: [Double] = []
     var recovered = false
+    var azaSession: Int?        // identifiant de la session AZA liée
 
     init() {}
 
@@ -51,6 +52,7 @@ struct TakeEntry: Codable, Identifiable, Hashable {
         note = get(.note, "")
         markers = get(.markers, [])
         recovered = get(.recovered, false)
+        azaSession = (try? c.decodeIfPresent(Int.self, forKey: .azaSession)) ?? nil
     }
 
     var urls: [URL] { files.map { URL(fileURLWithPath: $0) } }

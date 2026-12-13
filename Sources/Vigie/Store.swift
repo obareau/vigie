@@ -23,6 +23,12 @@ struct TrackSetting: Codable {
     }
 }
 
+/// Session AZA à laquelle la session Vigie est liée.
+struct AZARef: Codable, Equatable {
+    var id: Int
+    var name: String
+}
+
 /// Réglages persistants ; décodage tolérant.
 struct Settings: Codable {
     var session = "Session"
@@ -36,6 +42,7 @@ struct Settings: Codable {
     var preroll = 2.0
     var retroMinutes = 3.0
     var backupFolder = ""
+    var aza: AZARef?
 
     init() {}
     init(from d: Decoder) throws {
@@ -53,6 +60,7 @@ struct Settings: Codable {
         preroll = get(.preroll, def.preroll)
         retroMinutes = get(.retroMinutes, def.retroMinutes)
         backupFolder = get(.backupFolder, "")
+        aza = (try? c.decodeIfPresent(AZARef.self, forKey: .aza)) ?? nil
     }
 
     static var url: URL {
@@ -102,6 +110,9 @@ final class Store: ObservableObject {
     @Published private(set) var recording = false { didSet { backup.recording = recording } }
     @Published private(set) var backupFolder: URL?
     @Published private(set) var backupState: BackupState = .off
+    /// Sessions AZA récentes ; nil si AZA n'est pas installé ou illisible.
+    @Published private(set) var azaSessions: [AZASession]?
+    @Published private(set) var aza: AZARef?
     @Published private(set) var current: TakeInfo?
     @Published var carnet: [TakeEntry]
     @Published var selectedID: UUID?
@@ -135,6 +146,8 @@ final class Store: ObservableObject {
         preroll = settings.preroll
         retroMinutes = settings.retroMinutes
         backupFolder = settings.backupFolder.isEmpty ? nil : URL(fileURLWithPath: settings.backupFolder, isDirectory: true)
+        let saved = settings
+        aza = saved.aza.flatMap { $0.name == saved.session ? $0 : nil }
         carnet = CarnetFile.load()
         selectedID = nil
         player.outputUID = settings.outputUID
@@ -184,7 +197,12 @@ final class Store: ObservableObject {
                 self.waves.request(e.files)
             }.store(in: &bag)
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
-            .sink { [weak self] _ in self?.refreshMissing(); self?.syncBackup() }.store(in: &bag)
+            .sink { [weak self] _ in self?.refreshMissing(); self?.syncBackup(); self?.refreshAZA() }.store(in: &bag)
+        // Un nom de session tapé à la main défait le lien avec AZA.
+        $session.sink { [weak self] v in
+            guard let self, let a = self.aza, a.name != v else { return }
+            self.aza = nil
+        }.store(in: &bag)
 
         let start = { [weak self] in
             guard let self else { return }
@@ -212,6 +230,7 @@ final class Store: ObservableObject {
         selectedID = carnet.first?.id
         rescan()
         syncBackup()
+        refreshAZA()
 
         // Essai : VIGIE_TONE=<s> injecte <s> secondes de notes, puis 4 s de silence, en boucle.
         if let v = ProcessInfo.processInfo.environment["VIGIE_TONE"] {
@@ -419,7 +438,8 @@ final class Store: ObservableObject {
         current = nil
         if let a = recActivity { ProcessInfo.processInfo.endActivity(a) }
         recActivity = nil
-        let entry = TakeEntry(r)
+        var entry = TakeEntry(r)
+        if let a = aza, a.name == entry.session { entry.azaSession = a.id }
         carnet.insert(entry, at: 0)
         waves.forget(entry.files)
         if !player.playing { selectedID = entry.id }
@@ -499,6 +519,23 @@ final class Store: ObservableObject {
             refreshDisk()
             rescan()
         }
+    }
+
+    // MARK: AZA
+
+    func refreshAZA() {
+        DispatchQueue.global(qos: .utility).async {
+            let list = AZALink.recent()
+            DispatchQueue.main.async { if self.azaSessions != list { self.azaSessions = list } }
+        }
+    }
+
+    /// Prend le nom de prise de la session AZA comme nom de session Vigie.
+    func linkAZA(_ s: AZASession) {
+        guard !recording else { return }
+        session = s.vigieName
+        aza = AZARef(id: s.id, name: s.vigieName)
+        persist()
     }
 
     // MARK: Sauvegarde
@@ -649,6 +686,7 @@ final class Store: ObservableObject {
         settings.preroll = preroll
         settings.retroMinutes = retroMinutes
         settings.backupFolder = backupFolder?.path ?? ""
+        settings.aza = aza
         if !deviceUID.isEmpty { settings.tracks[deviceUID] = trackSettings }
         settings.save()
     }

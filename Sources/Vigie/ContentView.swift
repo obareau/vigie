@@ -47,15 +47,26 @@ struct Header: View {
             .padding(.trailing, 6)
 
             VStack(alignment: .leading, spacing: 4) {
-                Caption("session")
-                TextField("Session", text: $store.session)
-                    .textFieldStyle(.plain)
-                    .font(Theme.mono(13, .bold))
-                    .padding(.horizontal, 6).padding(.vertical, 4)
-                    .background(Theme.panel)
-                    .overlay(Rectangle().stroke(Theme.line, lineWidth: 1))
-                    .frame(width: 200)
-                    .disabled(store.recording)
+                HStack(spacing: 6) {
+                    Caption("session")
+                    if let a = store.aza {
+                        Text("AZA #\(a.id)").font(Theme.mono(9, .bold)).foregroundColor(Theme.accent)
+                            .help("Liée à la session AZA #\(a.id) : ses prises y apparaîtront")
+                    }
+                }
+                HStack(spacing: 4) {
+                    TextField("Session", text: $store.session)
+                        .textFieldStyle(.plain)
+                        .font(Theme.mono(13, .bold))
+                        .padding(.horizontal, 6).padding(.vertical, 4)
+                        .background(Theme.panel)
+                        .overlay(Rectangle().stroke(store.aza == nil ? Theme.line : Theme.accent, lineWidth: 1))
+                        .frame(width: store.azaSessions == nil ? 200 : 150)
+                        .disabled(store.recording)
+                    if let list = store.azaSessions {
+                        AZAMenu(store: store, sessions: list)
+                    }
+                }
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -97,6 +108,33 @@ struct Header: View {
         .padding(.horizontal, 18).padding(.top, 34).padding(.bottom, 14)
     }
 
+}
+
+/// Choix d'une session AZA récente : son nom de prise devient la session Vigie.
+struct AZAMenu: View {
+    @ObservedObject var store: Store
+    let sessions: [AZASession]
+
+    var body: some View {
+        Menu {
+            if sessions.isEmpty {
+                Text("Aucune session AZA ces 7 derniers jours")
+            }
+            let today = AZALink.today()
+            ForEach(sessions) { s in
+                Button((s.date.hasPrefix(today) ? "Aujourd'hui · " : s.date.prefix(10) + " · ") + s.label) {
+                    store.linkAZA(s)
+                }
+            }
+        } label: {
+            Text("AZA").font(Theme.mono(10, .bold))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.visible)
+        .fixedSize()
+        .disabled(store.recording)
+        .help("Prendre le nom de prise d'une session AZA (lecture seule du fichier d'AZA)")
+    }
 }
 
 func abbreviate(_ p: String) -> String {

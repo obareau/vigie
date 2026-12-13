@@ -21,12 +21,14 @@ struct TakeSheet: Codable {
     var auto = false
     var retro = false
     var recovered = false
+    var aza: Int?                 // session AZA liée (lu par AZA)
 
     init(_ e: TakeEntry) {
         id = e.id; date = e.date; session = e.session; stem = e.stem
         files = e.files.map { ($0 as NSString).lastPathComponent }
         labels = e.labels; seconds = e.seconds; markers = e.markers
         star = e.star; note = e.note; auto = e.auto; retro = e.retro; recovered = e.recovered
+        aza = e.azaSession
     }
 
     init(from d: Decoder) throws {
@@ -49,6 +51,7 @@ struct TakeSheet: Codable {
         auto = get(.auto, false)
         retro = get(.retro, false)
         recovered = get(.recovered, false)
+        aza = (try? c.decodeIfPresent(Int.self, forKey: .aza)) ?? nil
     }
 }
 
@@ -92,7 +95,7 @@ enum Sheets {
             var e = TakeEntry()
             e.id = s.id; e.date = s.date; e.session = s.session; e.stem = s.stem
             e.markers = s.markers; e.star = s.star; e.note = s.note
-            e.auto = s.auto; e.retro = s.retro; e.recovered = s.recovered
+            e.auto = s.auto; e.retro = s.retro; e.recovered = s.recovered; e.azaSession = s.aza
             for (i, name) in s.files.enumerated() {
                 let f = dir.appendingPathComponent(name)
                 guard fm.fileExists(atPath: f.path) else { continue }
