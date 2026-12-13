@@ -56,6 +56,8 @@ Pendant une prise, Vigie tient un petit journal de ce qu'il est en train d'écri
 
 ## Export
 
+![Exporter un passage entre deux repères, en mixage stéréo](docs/export.png)
+
 **EXPORTER** (⇧⌘E) sur une prise ouverte :
 
 - **Mixage stéréo** : niveau (−30 à +12 dB) et panoramique par piste, pistes à cocher (reprend les muets et solos de la réécoute). En **WAV 24 bits** ou en **AAC M4A** (256 kbit/s, pour le téléphone ou un envoi). Un mixage qui saturerait est baissé juste ce qu'il faut (crête à −1 dBFS), et la fenêtre dit de combien ; **NORMALISER** met la crête à −1 dBFS dans tous les cas.
@@ -72,6 +74,8 @@ Les fichiers vont dans un dossier `Exports/` à côté de la prise, nommés d'ap
 2. Dans AZA (1.15 et plus), la fiche de la séance affiche ses **Prises Vigie** : heure, durée, pistes, repères, favori, note, avec écoute et Finder.
 
 3. **Glisser** un mixage vers une entrée du **Journal d'AZA** : la poignée **⠿ GLISSER** après un export, ou directement une ligne du carnet (elle donne le dernier mixage de la prise, sinon sa première piste). Le nom d'une piste, dans le détail, se glisse aussi (son WAV). AZA copie le fichier dans ses médias ; ça marche aussi vers le Finder ou un DAW.
+
+![Les prises Vigie dans la fiche de séance d'AZA](docs/aza.png)
 
 Chaque app lit l'autre et n'écrit que chez elle : Vigie lit le fichier d'AZA (même dans iCloud Drive) sans jamais y écrire. Taper un autre nom de session défait le lien. Le menu n'apparaît que si AZA est sur ce Mac.
 
