@@ -54,6 +54,24 @@ Les repères sont écrits **dans les WAV eux-mêmes** (chunk `cue` + étiquettes
 
 Pendant une prise, Vigie tient un petit journal de ce qu'il est en train d'écrire. Si l'app est tuée, si le Mac redémarre ou s'éteint en pleine prise, les WAV restent sur le disque mais leur en-tête annonce 0 seconde. Au lancement suivant, Vigie les répare (tailles de l'en-tête recalculées sur ce qui a réellement été écrit), remet les repères et ajoute la prise au carnet avec le badge **RÉCUP.**
 
+## Sauvegarde
+
+**Une fiche à côté de chaque prise.** Avec ses WAV, chaque prise a sa fiche `…_18h55m40.vigie.json` : session, date, pistes, durée, repères, note, favori. Elle est tenue à jour quand tu changes une note ou une étoile. Le dossier des prises se décrit donc tout seul, sans dépendre du carnet de l'app.
+
+**Le carnet se reconstruit depuis le disque.** Au lancement, et quand tu changes de dossier, Vigie relit les fiches :
+
+- une prise absente du carnet y revient (carnet effacé, nouveau Mac, prises copiées d'ailleurs) ;
+- une prise dont le dossier a été déplacé est retrouvée à son nouvel emplacement.
+
+**Une copie sur un second disque.** Choisis un dossier de **COPIE** (SSD externe, clé, NAS) : chaque prise y est copiée dès qu'elle se termine, WAV et fiche, avec les mêmes dossiers `<Session>/<jour>/`.
+
+- Pendant une prise, la copie se met en pause pour laisser le disque à l'enregistrement.
+- Disque débranché : l'en-tête affiche **disque absent**, et tout ce qui manque est copié quand il revient. Vigie ne crée jamais le dossier de copie lui-même, pour ne pas écrire par erreur sur le disque interne.
+- Un fichier en cours de copie porte l'extension `.partiel` : une copie interrompue ne passe jamais pour complète.
+- Rien n'est jamais effacé de la copie : une prise mise à la corbeille dans Vigie y reste.
+
+Si le disque principal lâche, il suffit de choisir le dossier de copie comme dossier des prises : le carnet se reconstruit à partir des fiches.
+
 ## Raccourcis
 
 Dans la fenêtre :
@@ -84,6 +102,8 @@ Vigie vit aussi dans la barre des menus : ◉ en veille, ◉ AUTO en mode auto, 
 | Les prises | `~/Music/Vigie/<Session>/<jour>/` (dossier au choix) |
 | Le carnet | `~/Library/Application Support/Vigie/carnet.json` (+ `carnet.bak.json`) |
 | Les réglages | `~/Library/Application Support/Vigie/settings.json` |
+| Les fiches de prise | à côté des WAV, `<stem>.vigie.json` |
+| La copie | le dossier **COPIE**, même arborescence |
 | Le journal de prise | `~/Library/Application Support/Vigie/prise-en-cours.json` |
 
 ## Compiler
@@ -121,6 +141,7 @@ L'audio est lu par Core Audio (AUHAL) à la fréquence native de l'interface. Le
 | `Wav.swift` | Lecture des chunks RIFF, réparation, écriture et lecture des repères |
 | `Naming.swift` | Noms de fichiers et dossiers |
 | `Carnet.swift` | Carnet, sauvegarde JSON, journal de prise et récupération |
+| `Backup.swift` | Fiches de prise, relecture du dossier, copie sur un second disque |
 | `Player.swift` | Réécoute multipiste (AVAudioEngine), ondes calculées avec vDSP |
 | `Store.swift` | État de l'app, réglages, liens entre moteur et interface |
 | `HotKeys.swift`, `MenuBar.swift` | Raccourcis globaux (Carbon) et barre des menus |

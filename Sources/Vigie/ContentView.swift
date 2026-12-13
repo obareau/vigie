@@ -65,7 +65,7 @@ struct Header: View {
                     ForEach(store.devices) { d in Text("\(d.name) · \(d.inputs) in").tag(d.uid) }
                 }
                 .labelsHidden()
-                .frame(width: 220)
+                .frame(width: 200)
                 .disabled(store.recording)
             }
 
@@ -76,27 +76,80 @@ struct Header: View {
                     ForEach(store.outputs) { d in Text(d.name).tag(d.uid) }
                 }
                 .labelsHidden()
-                .frame(width: 200)
+                .frame(width: 180)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Caption("dossier")
                 Button { store.chooseFolder() } label: {
                     Text(abbreviate(store.baseFolder.path)).lineLimit(1).truncationMode(.middle)
-                        .frame(maxWidth: 200, alignment: .leading)
+                        .frame(maxWidth: 170, alignment: .leading)
                 }
                 .buttonStyle(FlatButton())
                 .disabled(store.recording)
                 .help(store.baseFolder.path)
             }
+
+            BackupBox(store: store)
             Spacer()
             Button("OUVRIR") { store.revealFolder() }.buttonStyle(FlatButton())
         }
         .padding(.horizontal, 18).padding(.top, 34).padding(.bottom, 14)
     }
 
-    private func abbreviate(_ p: String) -> String {
-        p.hasPrefix(NSHomeDirectory()) ? "~" + p.dropFirst(NSHomeDirectory().count) : p
+}
+
+func abbreviate(_ p: String) -> String {
+    p.hasPrefix(NSHomeDirectory()) ? "~" + p.dropFirst(NSHomeDirectory().count) : p
+}
+
+/// Dossier de copie (second disque) et son état.
+struct BackupBox: View {
+    @ObservedObject var store: Store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Caption("copie")
+                Text(status.text)
+                    .font(Theme.mono(9, .bold))
+                    .foregroundColor(status.alert ? Theme.accent : Theme.muted)
+                    .lineLimit(1).fixedSize()
+            }
+            HStack(spacing: 4) {
+                Button { store.chooseBackup() } label: {
+                    Text(store.backupFolder.map { abbreviate($0.path) } ?? "AUCUNE · CHOISIR")
+                        .lineLimit(1).truncationMode(.middle)
+                        .frame(maxWidth: 170, alignment: .leading)
+                }
+                .buttonStyle(FlatButton())
+                .help(store.backupFolder?.path ?? "Copier chaque prise sur un second disque")
+                if store.backupFolder != nil {
+                    Button("×") { store.clearBackup() }
+                        .buttonStyle(FlatButton())
+                        .help("Ne plus copier (les copies déjà faites restent)")
+                }
+            }
+        }
+        .help(status.help)
+    }
+
+    private var status: (text: String, alert: Bool, help: String) {
+        switch store.backupState {
+        case .off:
+            return ("", false, "")
+        case .ok(let free):
+            let go = Double(free) / 1e9
+            return ("✓ à jour" + (free > 0 ? String(format: " · %.0f Go", go) : ""), false, "Toutes les prises sont copiées.")
+        case .copying(let n):
+            return ("copie de \(n) prise\(n > 1 ? "s" : "")…", true, "Copie en cours, en tâche de fond.")
+        case .waiting:
+            return ("après la prise", false, "La copie reprend à la fin de la prise.")
+        case .absent:
+            return ("disque absent", true, "Le dossier de copie est introuvable : la copie reprendra quand le disque sera branché.")
+        case .failed(let m):
+            return ("erreur", true, m)
+        }
     }
 }
 

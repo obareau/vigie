@@ -35,6 +35,7 @@ struct Settings: Codable {
     var stopAfter = 5.0
     var preroll = 2.0
     var retroMinutes = 3.0
+    var backupFolder = ""
 
     init() {}
     init(from d: Decoder) throws {
@@ -51,6 +52,7 @@ struct Settings: Codable {
         stopAfter = get(.stopAfter, def.stopAfter)
         preroll = get(.preroll, def.preroll)
         retroMinutes = get(.retroMinutes, def.retroMinutes)
+        backupFolder = get(.backupFolder, "")
     }
 
     static var url: URL {
@@ -97,7 +99,9 @@ final class Store: ObservableObject {
     @Published var retroMinutes: Double
     /// Message bref pour la barre des menus (« ✓ GARDÉ 1:12 »), effacé après 3 s.
     @Published private(set) var flash: String?
-    @Published private(set) var recording = false
+    @Published private(set) var recording = false { didSet { backup.recording = recording } }
+    @Published private(set) var backupFolder: URL?
+    @Published private(set) var backupState: BackupState = .off
     @Published private(set) var current: TakeInfo?
     @Published var carnet: [TakeEntry]
     @Published var selectedID: UUID?
@@ -112,6 +116,7 @@ final class Store: ObservableObject {
     let live = Live()
     let player = Player()
     let waves = WaveCache()
+    let backup = Backup()
     private var settings: Settings
     private var bag = Set<AnyCancellable>()
     private var meterTimer: Timer?
@@ -129,6 +134,7 @@ final class Store: ObservableObject {
         stopAfter = settings.stopAfter
         preroll = settings.preroll
         retroMinutes = settings.retroMinutes
+        backupFolder = settings.backupFolder.isEmpty ? nil : URL(fileURLWithPath: settings.backupFolder, isDirectory: true)
         carnet = CarnetFile.load()
         selectedID = nil
         player.outputUID = settings.outputUID
@@ -159,7 +165,18 @@ final class Store: ObservableObject {
         changes.debounce(for: .milliseconds(500), scheduler: RunLoop.main)
             .sink { [weak self] in self?.persist() }.store(in: &bag)
         $carnet.dropFirst().debounce(for: .milliseconds(600), scheduler: RunLoop.main)
-            .sink { [weak self] _ in self.map { CarnetFile.save($0.carnet) } }.store(in: &bag)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                CarnetFile.save(self.carnet)
+                self.syncBackup()
+            }.store(in: &bag)
+        backup.report = { [weak self] s in DispatchQueue.main.async { self?.backupState = s } }
+        // Un disque qui revient : on copie ce qui attendait.
+        let ws = NSWorkspace.shared.notificationCenter
+        for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+            ws.publisher(for: n).delay(for: .seconds(1), scheduler: RunLoop.main)
+                .sink { [weak self] _ in self?.syncBackup() }.store(in: &bag)
+        }
         // Ondes détaillées de la prise choisie, calculées dès la sélection.
         $selectedID.receive(on: RunLoop.main)
             .sink { [weak self] id in
@@ -167,7 +184,7 @@ final class Store: ObservableObject {
                 self.waves.request(e.files)
             }.store(in: &bag)
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
-            .sink { [weak self] _ in self?.refreshMissing() }.store(in: &bag)
+            .sink { [weak self] _ in self?.refreshMissing(); self?.syncBackup() }.store(in: &bag)
 
         let start = { [weak self] in
             guard let self else { return }
@@ -193,6 +210,8 @@ final class Store: ObservableObject {
         refreshMissing()
         recoverInterrupted()
         selectedID = carnet.first?.id
+        rescan()
+        syncBackup()
 
         // Essai : VIGIE_TONE=<s> injecte <s> secondes de notes, puis 4 s de silence, en boucle.
         if let v = ProcessInfo.processInfo.environment["VIGIE_TONE"] {
@@ -445,7 +464,7 @@ final class Store: ObservableObject {
 
     func trash(_ e: TakeEntry) {
         if player.takeID == e.id { player.unload() }
-        let existing = e.urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let existing = (e.urls + [Sheets.url(e)].compactMap { $0 }).filter { FileManager.default.fileExists(atPath: $0.path) }
         let finish = { [weak self] in
             guard let self else { return }
             self.carnet.removeAll { $0.id == e.id }
@@ -478,6 +497,85 @@ final class Store: ObservableObject {
         if p.runModal() == .OK, let url = p.url {
             baseFolder = url
             refreshDisk()
+            rescan()
+        }
+    }
+
+    // MARK: Sauvegarde
+
+    func syncBackup() { backup.sync(carnet, to: backupFolder) }
+
+    func chooseBackup() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.canCreateDirectories = true
+        p.prompt = "Copier ici"
+        p.message = "Dossier de copie : de préférence sur un autre disque que les prises."
+        p.directoryURL = backupFolder ?? URL(fileURLWithPath: "/Volumes", isDirectory: true)
+        guard p.runModal() == .OK, let url = p.url?.standardizedFileURL else { return }
+        let a = url.path + "/", b = baseFolder.standardizedFileURL.path + "/"
+        if a.hasPrefix(b) || b.hasPrefix(a) {
+            message = "Le dossier de copie ne peut pas être dans le dossier des prises, ni l'inverse."
+            return
+        }
+        let vol = { (u: URL) in (try? u.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject }
+        if let x = vol(url), let y = vol(baseFolder), x.isEqual(y) {
+            message = "Copie sur le même disque que les prises : elle ne protège pas d'une panne de ce disque."
+        }
+        backupFolder = url
+        settings.backupFolder = url.path
+        settings.save()
+        syncBackup()
+    }
+
+    func clearBackup() {
+        backupFolder = nil
+        settings.backupFolder = ""
+        settings.save()
+        backupState = .off
+    }
+
+    /// Relit les fiches du dossier des prises : remet au carnet les prises qui
+    /// n'y sont pas (carnet perdu, prises copiées d'ailleurs) et retrouve
+    /// celles dont le dossier a bougé.
+    func rescan() {
+        let folder = baseFolder
+        let fm = FileManager.default
+        let known = Set(carnet.filter { $0.files.allSatisfy { fm.fileExists(atPath: $0) } }.map(\.id))
+        DispatchQueue.global(qos: .utility).async {
+            let found = Sheets.scan(folder, skip: known)
+            DispatchQueue.main.async { self.merge(found) }
+        }
+    }
+
+    private func merge(_ found: [TakeEntry]) {
+        var added = 0, moved = 0
+        for f in found {
+            if let i = carnet.firstIndex(where: { $0.id == f.id }) {
+                let e = carnet[i]
+                if e.files != f.files, !e.files.allSatisfy({ FileManager.default.fileExists(atPath: $0) }) {
+                    carnet[i].files = f.files
+                    carnet[i].labels = f.labels
+                    moved += 1
+                }
+            } else {
+                carnet.insert(f, at: carnet.firstIndex { $0.date < f.date } ?? carnet.count)
+                added += 1
+            }
+        }
+        if added + moved > 0 {
+            refreshMissing()
+            if selectedID == nil { selectedID = carnet.first?.id }
+            if let e = selected {
+                if player.takeID == e.id { player.unload() }
+                waves.request(e.files)
+            }
+            var parts: [String] = []
+            if added > 0 { parts.append("\(added) prise\(added > 1 ? "s" : "") ajoutée\(added > 1 ? "s" : "") au carnet") }
+            if moved > 0 { parts.append("\(moved) retrouvée\(moved > 1 ? "s" : "") à un nouvel emplacement") }
+            let m = "Dossier relu : " + parts.joined(separator: ", ") + "."
+            message = message.map { $0 + " · " + m } ?? m
         }
     }
 
@@ -550,6 +648,7 @@ final class Store: ObservableObject {
         settings.stopAfter = stopAfter
         settings.preroll = preroll
         settings.retroMinutes = retroMinutes
+        settings.backupFolder = backupFolder?.path ?? ""
         if !deviceUID.isEmpty { settings.tracks[deviceUID] = trackSettings }
         settings.save()
     }
