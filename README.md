@@ -89,6 +89,19 @@ Les fichiers vont dans un dossier `Exports/` à côté de la prise, nommés d'ap
 
 Chaque app lit l'autre et n'écrit que chez elle : Vigie lit le fichier d'AZA (même dans iCloud Drive) sans jamais y écrire. Taper un autre nom de session défait le lien. Le menu n'apparaît que si AZA est sur ce Mac.
 
+## Archivage FLAC
+
+Vigie enregistre toujours en WAV (c'est ce qui permet de réparer une prise après un plantage). Les vieilles prises peuvent ensuite passer en **FLAC**, sans perte :
+
+- **ARCHIVER n** dans l'en-tête du carnet : les prises de plus de 30 jours, **hors favoris** ;
+- **FLAC** dans le détail d'une prise : celle-là, tout de suite.
+
+Ce qu'on gagne, mesuré sur des prises 24 bits réelles : une piste jouée tombe à environ **63 %** de son WAV, une entrée armée mais muette (le souffle de l'interface) à **30 %**. Sur une jam où toutes les entrées sont armées, on récupère couramment 40 à 50 % du disque.
+
+Chaque FLAC est relu et comparé au WAV **échantillon par échantillon** avant que le WAV parte à la **corbeille du Finder** (jamais d'effacement). Au moindre écart, la prise garde ses WAV. L'archivage s'arrête si une prise commence.
+
+Ableton Live, AZA, le Finder et Vigie (réécoute, ondes, export, glisser) lisent le FLAC. Live le décode dans son cache au premier chargement. Les repères restent dans le carnet et la fiche de la prise (le FLAC n'a pas de bloc « cue ») ; pour retrouver des WAV, EXPORTER en pistes séparées.
+
 ## Sauvegarde
 
 **Une fiche à côté de chaque prise.** Avec ses WAV, chaque prise a sa fiche `…_18h55m40.vigie.json` : session, date, pistes, durée, repères, note, favori. Elle est tenue à jour quand tu changes une note ou une étoile. Le dossier des prises se décrit donc tout seul, sans dépendre du carnet de l'app.
@@ -162,6 +175,7 @@ swift build
 .build/debug/Vigie --selftest-retro "iD4"           # mémoire tampon et GARDER
 .build/debug/Vigie --selftest-play fichier.wav "XR18"
 .build/debug/Vigie --selftest-export ~/Music/Vigie     # exporte la première prise trouvée
+.build/debug/Vigie --selftest-archive a.wav b.wav     # archive ces WAV en FLAC (vérifiés, WAV à la corbeille)
 .build/debug/Vigie --selftest-aza                       # séances AZA que propose le menu
 VIGIE_TONE=9 build/Vigie.app/Contents/MacOS/Vigie   # l'app reçoit 9 s de notes toutes les 13 s
 VIGIE_TONE=9 VIGIE_TONE_GAIN=1.6 build/Vigie.app/Contents/MacOS/Vigie   # notes trop fortes : alerte de saturation
@@ -183,6 +197,7 @@ L'audio est lu par Core Audio (AUHAL) à la fréquence native de l'interface. Le
 | `Export.swift`, `ExportView.swift` | Mixage stéréo, découpe des pistes, fenêtre d'export |
 | `Drag.swift` | Glisser prises, pistes et mixages hors de Vigie |
 | `AZALink.swift` | Lecture des séances AZA (menu AZA) |
+| `Archive.swift` | Archivage FLAC vérifié |
 | `Backup.swift` | Fiches de prise, relecture du dossier, copie sur un second disque |
 | `Player.swift` | Réécoute multipiste (AVAudioEngine), ondes calculées avec vDSP |
 | `Store.swift` | État de l'app, réglages, liens entre moteur et interface |

@@ -42,6 +42,8 @@ struct CarnetView: View {
         return out
     }
 
+    @Local private var askArchive = false
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -60,6 +62,14 @@ struct CarnetView: View {
                     .background(Theme.panel)
                     .overlay(Rectangle().stroke(Theme.line, lineWidth: 1))
                     .frame(width: 160)
+                if let a = store.archiving {
+                    Text(a).font(Theme.mono(10, .bold)).foregroundColor(Theme.accent)
+                } else if !store.archiveCandidates.isEmpty {
+                    Button("ARCHIVER \(store.archiveCandidates.count)") { askArchive = true }
+                        .buttonStyle(FlatButton())
+                        .disabled(store.recording)
+                        .help("Passer en FLAC (sans perte) les prises de plus de \(Archive.defaultDays) jours, hors favoris")
+                }
                 Button("▶ DERNIÈRE") { store.playLast() }
                     .buttonStyle(FlatButton())
                     .keyboardShortcut("l", modifiers: .command)
@@ -99,6 +109,17 @@ struct CarnetView: View {
                     .padding(.bottom, 10)
                 }
             }
+        }
+        .confirmationDialog("Archiver en FLAC ?", isPresented: $askArchive) {
+            let list = store.archiveCandidates
+            Button("Archiver \(list.count) prise\(list.count > 1 ? "s" : "")") { store.archive(list) }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            let list = store.archiveCandidates
+            let bytes = list.flatMap(\.urls).reduce(Int64(0)) { $0 + Archive.size($1) }
+            Text("\(list.count) prise\(list.count > 1 ? "s" : "") de plus de \(Archive.defaultDays) jours, hors favoris, soit "
+                 + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+                 + " de WAV. Le FLAC est sans perte : en général 35 à 70 % de place gagnée. Chaque fichier est vérifié avant que son WAV parte à la corbeille. Live, AZA et le Finder lisent le FLAC ; les repères restent dans le carnet.")
         }
         .confirmationDialog("Mettre cette prise à la corbeille ?",
                             isPresented: Binding(get: { toTrash != nil }, set: { if !$0 { toTrash = nil } }),
@@ -162,6 +183,10 @@ struct TakeRow: View {
                     .padding(.horizontal, 3).background(Theme.alarm)
                     .help("Saturée : " + entry.clipped.compactMap { $0 < entry.labels.count ? entry.labels[$0] : nil }.joined(separator: ", "))
             }
+            if Archive.isArchived(entry) {
+                Text("FLAC").font(Theme.mono(8, .bold)).foregroundColor(Theme.muted)
+                    .padding(.horizontal, 3).overlay(Rectangle().stroke(Theme.line, lineWidth: 1))
+            }
             if missing {
                 Text("ABSENTE").font(Theme.mono(8, .bold)).foregroundColor(Theme.accent)
             }
@@ -193,6 +218,7 @@ struct TakeDetail: View {
     let entry: TakeEntry
     let askTrash: () -> Void
     @Local private var exporting = false
+    @Local private var askFlac = false
 
     private var loaded: Bool { player.takeID == entry.id }
     private var missing: Bool { store.missing.contains(entry.id) }
@@ -221,7 +247,7 @@ struct TakeDetail: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.stem).font(Theme.mono(10, .bold)).lineLimit(1).truncationMode(.middle)
-                    Text(Fmt.full.string(from: entry.date) + (entry.auto ? " · autorec" : "") + (entry.retro ? " · rattrapage" : ""))
+                    Text(Fmt.full.string(from: entry.date) + (entry.auto ? " · autorec" : "") + (entry.retro ? " · rattrapage" : "") + (Archive.isArchived(entry) ? " · FLAC" : ""))
                         .font(Theme.mono(9)).foregroundColor(Theme.muted)
                 }
                 Spacer()
@@ -232,6 +258,12 @@ struct TakeDetail: View {
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                     .disabled(missing)
                     .help("Mixage stéréo ou pistes séparées, toute la prise ou entre deux repères (⇧⌘E)")
+                if Archive.canArchive(entry) {
+                    Button("FLAC") { askFlac = true }
+                        .buttonStyle(FlatButton())
+                        .disabled(missing || store.recording || store.archiving != nil)
+                        .help("Archiver cette prise en FLAC, sans perte (les WAV vont à la corbeille après vérification)")
+                }
                 Button("FINDER") { store.reveal(entry) }.buttonStyle(FlatButton()).disabled(missing)
                 Button("CORBEILLE") { askTrash() }.buttonStyle(FlatButton())
             }
@@ -292,6 +324,13 @@ struct TakeDetail: View {
                 .overlay(Rectangle().stroke(Theme.line, lineWidth: 1))
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
+        .confirmationDialog("Archiver cette prise en FLAC ?", isPresented: $askFlac) {
+            Button("Archiver en FLAC") { store.archive([entry]) }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("\(entry.files.count) fichier\(entry.files.count > 1 ? "s" : "") · " + ByteCountFormatter.string(fromByteCount: entry.urls.reduce(Int64(0)) { $0 + Archive.size($1) }, countStyle: .file)
+                 + " de WAV. Sans perte, vérifié échantillon par échantillon ; les WAV vont ensuite à la corbeille du Finder.")
+        }
         .sheet(isPresented: $exporting) {
             ExportSheet(entry: entry, player: player) { exporting = false }
         }

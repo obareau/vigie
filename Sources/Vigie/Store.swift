@@ -119,6 +119,11 @@ final class Store: ObservableObject {
     @Published var selectedID: UUID?
     @Published private(set) var missing: Set<UUID> = []
     @Published var message: String?
+    @Published private(set) var archiving: String?   // « FLAC 2/5 » pendant l'archivage
+    private var archiveQueue: [UUID] = []
+    private var archiveSaved: Int64 = 0
+    private var archiveDone = 0
+    private var archiveFailed: [String] = []
     @Published private(set) var micDenied = false
     @Published private(set) var freeBytes: Int64 = 0
     @Published private(set) var sampleRate: Double = 0
@@ -491,6 +496,56 @@ final class Store: ObservableObject {
         if player.takeID == e.id && player.playing { player.pause(); return }
         if player.takeID == e.id { player.seek(0) }
         play(e)
+    }
+
+    // MARK: Archivage FLAC
+
+    /// Prises que propose ARCHIVER : plus de 30 jours, hors favoris, fichiers présents.
+    var archiveCandidates: [TakeEntry] {
+        carnet.filter { Archive.eligible($0, days: Archive.defaultDays) && !missing.contains($0.id) }
+    }
+
+    /// Archive les prises une à une, hors enregistrement ; s'arrête si une prise commence.
+    func archive(_ entries: [TakeEntry]) {
+        guard archiving == nil else { return }
+        archiveQueue = entries.filter { Archive.canArchive($0) && !missing.contains($0.id) }.map(\.id)
+        archiveSaved = 0; archiveDone = 0; archiveFailed = []
+        archiveNext(total: archiveQueue.count)
+    }
+
+    private func archiveNext(total: Int) {
+        guard !archiveQueue.isEmpty, !recording else { archiveEnd(stopped: !archiveQueue.isEmpty); return }
+        let id = archiveQueue.removeFirst()
+        guard let e = carnet.first(where: { $0.id == id }) else { archiveNext(total: total); return }
+        archiving = "FLAC \(archiveDone + archiveFailed.count + 1)/\(total)"
+        if player.takeID == e.id { player.unload() }
+        DispatchQueue.global(qos: .utility).async {
+            let r = Result { try Archive.run(e) }
+            DispatchQueue.main.async {
+                switch r {
+                case .success(let a):
+                    self.update(e.id) { $0.files = a.files }
+                    self.waves.forget(e.files)
+                    if self.selectedID == e.id { self.waves.request(a.files) }
+                    self.archiveSaved += a.saved
+                    self.archiveDone += 1
+                case .failure(let err):
+                    self.archiveFailed.append("\(Naming.time(e.date)) : \(err.localizedDescription)")
+                }
+                self.archiveNext(total: total)
+            }
+        }
+    }
+
+    private func archiveEnd(stopped: Bool) {
+        archiving = nil
+        archiveQueue = []
+        refreshDisk()
+        var m = "\(archiveDone) prise\(archiveDone > 1 ? "s" : "") archivée\(archiveDone > 1 ? "s" : "") en FLAC · "
+            + ByteCountFormatter.string(fromByteCount: archiveSaved, countStyle: .file) + " gagnés (les WAV sont dans la corbeille du Finder)."
+        if stopped { m += " Arrêté : une prise a commencé." }
+        if !archiveFailed.isEmpty { m += " Échec, WAV gardés : " + archiveFailed.prefix(3).joined(separator: " · ") }
+        message = m
     }
 
     func trash(_ e: TakeEntry) {
