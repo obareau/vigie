@@ -1,0 +1,131 @@
+# Vigie
+
+**Carnet de jam pour macOS** : Vigie écoute ton interface audio en permanence et range chaque prise, piste par piste, sans que tu lâches tes synthés.
+
+Pensée pour jouer en DAWless : pas de projet à créer, pas de piste à préparer. Tu joues, Vigie garde. Tu trieras plus tard.
+
+![Vigie en pleine prise](docs/prise.png)
+
+App native SwiftUI pour macOS 13 (Ventura) et plus récent, sur Apple Silicon comme sur Intel. Elle fonctionne avec n'importe quelle interface Core Audio, de 2 à 128 entrées.
+
+## Télécharger
+
+**[Dernière version](https://github.com/obareau/vigie/releases/latest)** : décompresser le zip, glisser **Vigie.app** dans Applications, puis au premier lancement faire clic droit → **Ouvrir**. macOS demande ensuite l'accès au micro : c'est ce qui permet à Vigie d'entendre ton interface.
+
+## Trois façons de ne rien perdre
+
+**Enregistrer** (⌘R) : un bouton, et toutes les entrées armées partent en même temps. Le pré-roll (0 à 5 s) ajoute les secondes qui précèdent l'appui : l'attaque de la première note est dans le fichier.
+
+**Mode auto** : comme l'autorec des enregistreurs de poche. Vigie démarre dès qu'un signal passe le seuil, s'arrête après quelques secondes de silence, et repart à la note suivante. Le pré-roll s'applique aussi.
+
+**Garder** (⌘K) : Vigie garde en mémoire les dernières minutes jouées (1 à 10, 3 par défaut), même sans enregistrer. Tu viens de jouer un truc bien sans avoir appuyé sur rien ? GARDER l'écrit sur le disque, en partant de la première note au-dessus du seuil.
+
+## Des noms qu'on retrouve
+
+Chaque prise porte le nom de la session, la date et l'heure, puis la piste :
+
+```
+~/Music/Vigie/Jam-du-soir/2026-12-13/
+  Jam-du-soir_2026-12-13_18h55m40_T01-02_Synthé-lead.wav
+  Jam-du-soir_2026-12-13_18h55m40_T03-04_Pads.wav
+  Jam-du-soir_2026-12-13_18h55m40_T05_Boîte-à-rythmes.wav
+```
+
+WAV 24 bits à la fréquence de l'interface, un fichier mono par entrée, ou stéréo quand deux entrées sont liées (bouton **ST**). Les pistes se nomment dans la liste des entrées, et le nom suit dans le fichier.
+
+## Le carnet
+
+![Le carnet : prises, repères, notes](docs/carnet.png)
+
+Toutes les prises s'empilent par jour, avec leur onde. Une prise s'ouvre en dessous :
+
+- **réécoute** (⌘P) synchronisée de toutes les pistes, avec muet et solo par piste, sur la sortie de ton choix (menu **ÉCOUTE**) ;
+- **onde par piste**, cliquer ou glisser pour se déplacer ;
+- **favori**, **note** libre (patch, tonalité, tempo, idée à reprendre…), **corbeille** (vers la corbeille du Mac, jamais d'effacement définitif) ;
+- filtres **★** et **SESSION**, recherche dans les notes, **▶ DERNIÈRE** (⌘L) pour réécouter la prise qu'on vient de jouer.
+
+## Repères
+
+**REPÈRE** (⌘E) pose un repère à l'instant présent de la prise : le refrain qui marche, le moment où le filtre s'ouvre. En relecture, il se pose à la position du curseur.
+
+Les repères sont écrits **dans les WAV eux-mêmes** (chunk `cue` + étiquettes `Repère 1`, `Repère 2`…) : Logic, Reaper, Audacity et la plupart des éditeurs les retrouvent à l'import.
+
+## À l'abri des plantages
+
+Pendant une prise, Vigie tient un petit journal de ce qu'il est en train d'écrire. Si l'app est tuée, si le Mac redémarre ou s'éteint en pleine prise, les WAV restent sur le disque mais leur en-tête annonce 0 seconde. Au lancement suivant, Vigie les répare (tailles de l'en-tête recalculées sur ce qui a réellement été écrit), remet les repères et ajoute la prise au carnet avec le badge **RÉCUP.**
+
+## Raccourcis
+
+Dans la fenêtre :
+
+| Touche | Action |
+|---|---|
+| ⌘R | Enregistrer / arrêter |
+| ⌘K | Garder les dernières minutes |
+| ⌘E | Poser un repère |
+| ⌘P | Lire / pause la prise ouverte |
+| ⌘L | Réécouter la dernière prise |
+
+Partout, même quand Vigie est en arrière-plan (sans autorisation d'accessibilité) :
+
+| Touche | Action |
+|---|---|
+| ⌃⌥⌘R | Enregistrer / arrêter |
+| ⌃⌥⌘K | Garder |
+| ⌃⌥⌘E | Repère |
+| ⌃⌥⌘A | Mode auto oui / non |
+
+Vigie vit aussi dans la barre des menus : ◉ en veille, ◉ AUTO en mode auto, ● REC et le temps pendant une prise. Fermer la fenêtre ne coupe pas l'écoute.
+
+## Où sont les choses
+
+| Quoi | Où |
+|---|---|
+| Les prises | `~/Music/Vigie/<Session>/<jour>/` (dossier au choix) |
+| Le carnet | `~/Library/Application Support/Vigie/carnet.json` (+ `carnet.bak.json`) |
+| Les réglages | `~/Library/Application Support/Vigie/settings.json` |
+| Le journal de prise | `~/Library/Application Support/Vigie/prise-en-cours.json` |
+
+## Compiler
+
+Il suffit des Command Line Tools, sans Xcode :
+
+```bash
+git clone https://github.com/obareau/vigie.git
+cd vigie
+bash build_app.sh            # → build/Vigie.app (universel arm64 + x86_64)
+bash build_app.sh --install  # → ~/Applications/Vigie.app
+```
+
+Essais sans interface graphique :
+
+```bash
+swift build
+.build/debug/Vigie --selftest "XR18" 3              # 3 s sur toutes les entrées, repères relus
+.build/debug/Vigie --selftest-auto "XR18" /tmp/v 1,2 # autorec sur des notes injectées
+.build/debug/Vigie --selftest-retro "iD4"           # mémoire tampon et GARDER
+.build/debug/Vigie --selftest-play fichier.wav "XR18"
+VIGIE_TONE=9 build/Vigie.app/Contents/MacOS/Vigie   # l'app reçoit 9 s de notes toutes les 13 s
+```
+
+## Sous le capot
+
+L'audio est lu par Core Audio (AUHAL) à la fréquence native de l'interface. Le rappel temps réel est écrit en C : il copie les échantillons dans un tampon circulaire sans verrou et relève les crêtes. Tout le reste (écriture des fichiers, mémoire tampon, seuil, ondes) tourne sur une file à part, toutes les 10 ms.
+
+| Fichier | Rôle |
+|---|---|
+| `VInputC/vinput.c` | Rappel temps réel, tampon circulaire de 10 s, crêtes |
+| `AudioInput.swift`, `Devices.swift` | Ouverture de l'interface, liste des entrées et de leurs noms |
+| `Recorder.swift` | Moteur : prises manuelles et auto, pré-roll, repères, écriture WAV (ExtAudioFile) |
+| `PreRoll.swift` | Mémoire des dernières minutes, pour le pré-roll et GARDER |
+| `Wav.swift` | Lecture des chunks RIFF, réparation, écriture et lecture des repères |
+| `Naming.swift` | Noms de fichiers et dossiers |
+| `Carnet.swift` | Carnet, sauvegarde JSON, journal de prise et récupération |
+| `Player.swift` | Réécoute multipiste (AVAudioEngine), ondes calculées avec vDSP |
+| `Store.swift` | État de l'app, réglages, liens entre moteur et interface |
+| `HotKeys.swift`, `MenuBar.swift` | Raccourcis globaux (Carbon) et barre des menus |
+| `RecPanel.swift`, `CarnetView.swift`, `ContentView.swift`, `Theme.swift` | Interface et charte (noir, orange `#F97316`, Menlo) |
+
+## Licence
+
+[MIT](LICENSE) — libre d'usage, de modification et de redistribution.
