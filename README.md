@@ -18,7 +18,7 @@ App native SwiftUI pour macOS 13 (Ventura) et plus récent, sur Apple Silicon co
 
 **Mode auto** : comme l'autorec des enregistreurs de poche. Vigie démarre dès qu'un signal passe le seuil, s'arrête après quelques secondes de silence, et repart à la note suivante. Le pré-roll s'applique aussi.
 
-**Garder** (⌘K) : Vigie garde en mémoire les dernières minutes jouées (1 à 10, 3 par défaut), même sans enregistrer. Tu viens de jouer un truc bien sans avoir appuyé sur rien ? GARDER l'écrit sur le disque, en partant de la première note au-dessus du seuil.
+**Garder** (⌘G) : Vigie garde en mémoire les dernières minutes jouées (1 à 10, 3 par défaut), même sans enregistrer. Tu viens de jouer un truc bien sans avoir appuyé sur rien ? GARDER l'écrit sur le disque, en partant de la première note au-dessus du seuil.
 
 ## Des noms qu'on retrouve
 
@@ -127,7 +127,7 @@ Dans la fenêtre :
 | Touche | Action |
 |---|---|
 | ⌘R | Enregistrer / arrêter |
-| ⌘K | Garder les dernières minutes |
+| ⌘G | Garder les dernières minutes |
 | ⌘E | Poser un repère |
 | ⇧⌘E | Exporter la prise ouverte |
 | ⌘P | Lire / pause la prise ouverte |
@@ -138,7 +138,7 @@ Partout, même quand Vigie est en arrière-plan (sans autorisation d'accessibili
 | Touche | Action |
 |---|---|
 | ⌃⌥⌘R | Enregistrer / arrêter |
-| ⌃⌥⌘K | Garder |
+| ⌃⌥⌘G | Garder |
 | ⌃⌥⌘E | Repère |
 | ⌃⌥⌘A | Mode auto oui / non |
 

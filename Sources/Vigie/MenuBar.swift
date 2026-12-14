@@ -54,7 +54,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(info)
         menu.addItem(.separator())
         add(menu, store.recording ? "Arrêter la prise" : "Enregistrer", "r", #selector(rec))
-        let keep = add(menu, "Garder les \(clock(store.live.retro)) jouées", "k", #selector(keep))
+        let keep = add(menu, "Garder les \(clock(store.live.retro)) jouées", "g", #selector(keep))
         keep.isEnabled = !store.recording && store.live.retro > 0.5
         let mark = add(menu, "Poser un repère", "e", #selector(marker))
         mark.isEnabled = store.recording || store.player.playing

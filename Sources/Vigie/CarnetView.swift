@@ -87,7 +87,7 @@ struct CarnetView: View {
             if shown.isEmpty {
                 VStack(spacing: 6) {
                     Text(store.carnet.isEmpty ? "Le carnet est vide." : "Aucune prise ne correspond.")
-                    Text(store.carnet.isEmpty ? "⌘R pour enregistrer, AUTO pour laisser Vigie guetter,\n⌘K pour garder ce que tu viens de jouer." : "")
+                    Text(store.carnet.isEmpty ? "⌘R pour enregistrer, AUTO pour laisser Vigie guetter,\n⌘G pour garder ce que tu viens de jouer." : "")
                         .multilineTextAlignment(.center)
                         .foregroundColor(Theme.dim)
                 }

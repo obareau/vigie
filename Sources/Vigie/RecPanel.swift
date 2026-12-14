@@ -36,7 +36,7 @@ struct RecBar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .keyboardShortcut("k", modifiers: .command)
+            .keyboardShortcut("g", modifiers: .command)
             .disabled(store.recording)
 
             // Repère : pendant la prise, ou à l'écoute d'une prise du carnet.
@@ -54,7 +54,7 @@ struct RecBar: View {
             .buttonStyle(.plain)
             .keyboardShortcut("e", modifiers: .command)
             .help("Poser un repère : pendant une prise, ou à la position de lecture (⌘E, ou ⌃⌥⌘E de n'importe où). Il est écrit dans les WAV.")
-            .help("Écrire ce qui a été joué depuis la dernière prise, jusqu'à \(Int(store.retroMinutes)) min, sans le silence du début (⌘K, ou ⌃⌥⌘K de n'importe où)")
+            .help("Écrire ce qui a été joué depuis la dernière prise, jusqu'à \(Int(store.retroMinutes)) min, sans le silence du début (⌘G, ou ⌃⌥⌘G de n'importe où)")
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 12) {
@@ -105,9 +105,9 @@ struct RecBar: View {
                 Text("\(store.sampleRate > 0 ? "\(Int(store.sampleRate / 1000)) kHz" : "—") · 24 bits · WAV")
                     .foregroundColor(Theme.muted)
                 Text(diskLine).foregroundColor(Theme.muted)
-                Text(String(format: "mémoire %.0f Mo · ⌃⌥⌘ R K E A", store.retroBytes / 1_000_000))
+                Text(String(format: "mémoire %.0f Mo · ⌃⌥⌘ R G E A", store.retroBytes / 1_000_000))
                     .foregroundColor(store.retroBytes > 1_500_000_000 ? Theme.accent : Theme.muted)
-                    .help("⌃⌥⌘R enregistrer · ⌃⌥⌘K garder · ⌃⌥⌘E repère · ⌃⌥⌘A mode auto — même quand Vigie est en arrière-plan")
+                    .help("⌃⌥⌘R enregistrer · ⌃⌥⌘G garder · ⌃⌥⌘E repère · ⌃⌥⌘A mode auto — même quand Vigie est en arrière-plan")
             }
             .font(Theme.mono(10))
             .fixedSize()

@@ -59,10 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bar.showWindow = { Self.showMain() }
         menuBar = bar
 
-        // ⌃⌥⌘R enregistrer/arrêter · ⌃⌥⌘K garder · ⌃⌥⌘E repère · ⌃⌥⌘A mode auto — de n'importe où.
+        // ⌃⌥⌘R enregistrer/arrêter · ⌃⌥⌘G garder · ⌃⌥⌘E repère · ⌃⌥⌘A mode auto — de n'importe où.
         var taken: [String] = []
         if !HotKeys.register(1, keyCode: kVK_ANSI_R, { store.toggle() }) { taken.append("⌃⌥⌘R") }
-        if !HotKeys.register(2, keyCode: kVK_ANSI_K, { store.keepRecent() }) { taken.append("⌃⌥⌘K") }
+        if !HotKeys.register(2, keyCode: kVK_ANSI_G, { store.keepRecent() }) { taken.append("⌃⌥⌘G") }
         if !HotKeys.register(3, keyCode: kVK_ANSI_A, { store.auto.toggle() }) { taken.append("⌃⌥⌘A") }
         if !HotKeys.register(4, keyCode: kVK_ANSI_E, { store.addMarker() }) { taken.append("⌃⌥⌘E") }
         if !taken.isEmpty { store.message = "Raccourci déjà pris par une autre app : \(taken.joined(separator: ", "))" }
