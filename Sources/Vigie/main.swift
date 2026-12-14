@@ -37,6 +37,9 @@ if let i = args.firstIndex(of: "--selftest-archive") {
         exit(0)
     } catch { print("✗ \(error.localizedDescription)"); exit(1) }
 }
+if let i = args.firstIndex(of: "--selftest-report") {
+    exit(SelfTest.report(Array(args.dropFirst(i + 1))))
+}
 if let i = args.firstIndex(of: "--selftest-play") {
     exit(SelfTest.play(Array(args.dropFirst(i + 1))))
 }

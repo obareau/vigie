@@ -98,9 +98,19 @@ struct CarnetView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(days, id: \.day) { d in
-                            Text(Theme.spaced(d.day))
-                                .font(Theme.mono(9)).foregroundColor(Theme.muted)
-                                .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+                            HStack(spacing: 8) {
+                                Text(Theme.spaced(d.day))
+                                    .font(Theme.mono(9)).foregroundColor(Theme.muted)
+                                Spacer()
+                                let groups = Array(NSOrderedSet(array: d.items.map(JamReport.group))) as? [JamReport.Group] ?? []
+                                ForEach(groups, id: \.self) { g in
+                                    Button(groups.count > 1 ? "COMPTE RENDU · \(g.session)" : "COMPTE RENDU") { store.openReport(g) }
+                                        .buttonStyle(FlatButton())
+                                        .help("Ouvrir le compte rendu de \(g.session) ce jour-là (\(JamReport.fileName(g))), tenu à jour par Vigie. "
+                                              + "Ce que tu écris sous « Notes de jam » est conservé.")
+                                }
+                            }
+                            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
                             ForEach(d.items) { e in
                                 TakeRow(store: store, player: player, entry: e)
                             }

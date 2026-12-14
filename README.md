@@ -60,6 +60,23 @@ La mesure porte sur ce qui est écrit dans les fichiers. Les crêtes et les mome
 
 Les repères sont écrits **dans les WAV eux-mêmes** (chunk `cue` + étiquettes `Repère 1`, `Repère 2`…) : Logic, Reaper, Audacity et la plupart des éditeurs les retrouvent à l'import.
 
+## Compte rendu de jam
+
+Pour chaque session et chaque jour, Vigie tient à jour une page **Markdown** à côté des prises :
+`<Session>/<jour>/<Session>_<jour>_compte-rendu.md`. Rien à faire : elle se réécrit après chaque prise
+et chaque changement (note, favori, repère, corbeille).
+
+On y trouve le résumé de la jam (prises, durée totale, heure de début et de fin, pistes, séance AZA liée,
+saturations), les favoris **à reprendre** avec leur note, puis chaque prise : heure, durée, note, repères
+(◆1 0:41 · ◆2 2:10), crête de chaque piste, plages saturées et lien vers chaque WAV.
+
+La dernière partie, **Notes de jam**, est à toi : ce que tu y écris est conservé d'une mise à jour à
+l'autre. Le bouton **COMPTE RENDU** dans le carnet (un par session du jour) ouvre la page, et la crée
+pour une journée d'avant.
+
+AZA (1.17 et plus) affiche un bouton **Compte rendu** dans la fiche de séance et recopie la page dans le
+vault Obsidian quand la séance y est écrite.
+
 ## À l'abri des plantages
 
 Pendant une prise, Vigie tient un petit journal de ce qu'il est en train d'écrire. Si l'app est tuée, si le Mac redémarre ou s'éteint en pleine prise, les WAV restent sur le disque mais leur en-tête annonce 0 seconde. Au lancement suivant, Vigie les répare (tailles de l'en-tête recalculées sur ce qui a réellement été écrit), remet les repères et ajoute la prise au carnet avec le badge **RÉCUP.**
@@ -81,7 +98,7 @@ Les fichiers vont dans un dossier `Exports/` à côté de la prise, nommés d'ap
 [AZA](https://github.com/obareau/aza-sessions) est le journal de séances. Les deux apps se répondent par le **nom de prise** :
 
 1. Le menu **AZA** à côté du nom de session liste les séances AZA des 7 derniers jours. En choisir une prend son nom de prise (`MFRSBX_1`, ou son titre s'il n'y en a pas) comme nom de session : **AZA #12** s'affiche, et chaque prise retient le numéro de la séance dans sa fiche.
-2. Dans AZA (1.15 et plus), la fiche de la séance affiche ses **Prises Vigie** : heure, durée, pistes, repères, favori, note, avec écoute et Finder.
+2. Dans AZA (1.15 et plus), la fiche de la séance affiche ses **Prises Vigie** : heure, durée, pistes, repères, favori, note, avec écoute et Finder ; en 1.17, son **compte rendu de jam**, recopié aussi dans le vault Obsidian.
 
 3. **Glisser** un mixage vers une entrée du **Journal d'AZA** : la poignée **⠿ GLISSER** après un export, ou directement une ligne du carnet (elle donne le dernier mixage de la prise, sinon sa première piste). Le nom d'une piste, dans le détail, se glisse aussi (son WAV). AZA copie le fichier dans ses médias ; ça marche aussi vers le Finder ou un DAW.
 
@@ -152,6 +169,7 @@ Vigie vit aussi dans la barre des menus : ◉ en veille, ◉ AUTO en mode auto, 
 | Le carnet | `~/Library/Application Support/Vigie/carnet.json` (+ `carnet.bak.json`) |
 | Les réglages | `~/Library/Application Support/Vigie/settings.json` |
 | Les fiches de prise | à côté des WAV, `<stem>.vigie.json` |
+| Les comptes rendus de jam | à côté des WAV, `<Session>_<jour>_compte-rendu.md` |
 | La copie | le dossier **COPIE**, même arborescence |
 | Le journal de prise | `~/Library/Application Support/Vigie/prise-en-cours.json` |
 
@@ -175,6 +193,7 @@ swift build
 .build/debug/Vigie --selftest-retro "iD4"           # mémoire tampon et GARDER
 .build/debug/Vigie --selftest-play fichier.wav "XR18"
 .build/debug/Vigie --selftest-export ~/Music/Vigie     # exporte la première prise trouvée
+.build/debug/Vigie --selftest-report /tmp/vigie-cr      # compte rendu sur des prises factices
 .build/debug/Vigie --selftest-archive a.wav b.wav     # archive ces WAV en FLAC (vérifiés, WAV à la corbeille)
 .build/debug/Vigie --selftest-aza                       # séances AZA que propose le menu
 VIGIE_TONE=9 build/Vigie.app/Contents/MacOS/Vigie   # l'app reçoit 9 s de notes toutes les 13 s

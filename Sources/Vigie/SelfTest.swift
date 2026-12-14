@@ -119,6 +119,65 @@ enum SelfTest {
 
     /// Vigie --selftest-export <dossier> : exporte la première prise à fiche
     /// trouvée (mixage WAV, mixage M4A entre R1 et R2, pistes entre R1 et R2).
+    /// `--selftest-report <dossier>` : prises factices, compte rendu, notes à la main conservées.
+    static func report(_ args: [String]) -> Int32 {
+        let base = URL(fileURLWithPath: args.first ?? NSTemporaryDirectory() + "vigie-report", isDirectory: true)
+        let fm = FileManager.default
+        var ok = true
+        func check(_ c: Bool, _ what: String) { print((c ? "✓ " : "✗ ") + what); ok = ok && c }
+        let cal = Calendar(identifier: .gregorian)
+        let d0 = cal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 18, minute: 55, second: 40))!
+        var takes: [TakeEntry] = []
+        for (n, (offset, secs, star, note)) in [(0.0, 252.0, true, "Le pont à 2:10, à reprendre"), (900.0, 95.0, false, ""),
+                                                 (2400.0, 610.0, false, "Pads trop forts")].enumerated() {
+            var e = TakeEntry()
+            e.date = d0.addingTimeInterval(offset)
+            e.session = "Jam du soir"
+            e.stem = Naming.takeBase(session: e.session, date: e.date)
+            let dir = Naming.folder(base: base, session: e.session, date: e.date)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            e.labels = ["T01-02 Synthé lead", "T03-04 Pads"]
+            e.files = e.labels.map { l in
+                let u = dir.appendingPathComponent("\(e.stem)_\(l.replacingOccurrences(of: " ", with: "_", options: [], range: l.range(of: " ")).replacingOccurrences(of: " ", with: "-")).wav")
+                fm.createFile(atPath: u.path, contents: Data())
+                return u.path
+            }
+            e.seconds = secs; e.star = star; e.note = note
+            e.markers = n == 0 ? [41, 130] : []
+            e.peaks = [0.5, n == 2 ? 1.0 : 0.3]
+            if n == 2 { e.clipped = [1]; e.clipTimes = [41.2, 41.8, 52.0] }
+            e.auto = n == 1
+            e.azaSession = 12
+            takes.append(e)
+        }
+        guard let u = JamReport.write(takes, azaTitle: "MFR_1 — MÉMOIRE RÉSIDUELLE") else { print("✗ rien écrit"); return 1 }
+        let text = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+        check(u.lastPathComponent == "Jam-du-soir_2026-12-13_compte-rendu.md"
+              && u.deletingLastPathComponent().lastPathComponent == "2026-12-13", "nom et dossier : \(u.lastPathComponent)")
+        check(text.contains("**3 prises**") && text.contains("★ 1") && text.contains("de 18h55 à"), "résumé")
+        check(text.contains("Séance AZA : MFR_1 — MÉMOIRE RÉSIDUELLE (n° 12)") && text.contains("aza: 12"), "lien AZA")
+        check(text.contains("## À reprendre") && text.contains("Le pont à 2:10, à reprendre"), "favoris à reprendre")
+        check(text.contains("◆1 0:41 · ◆2 2:10"), "repères")
+        check(text.contains("**SAT**") && text.contains("⚠ Saturé à 0:41–0:42, 0:52"), "saturation")
+        check(text.contains("](Jam-du-soir_2026-12-13_18h55m40_T01-02_Synth%C3%A9-lead.wav)"), "liens vers les WAV")
+        check(text.contains(JamReport.notesPlaceholder), "notes vides")
+        // Une note ajoutée à la main survit à une régénération.
+        let mine = "Super soirée, refaire la séquence du début avec le Wasp."
+        try? text.replacingOccurrences(of: JamReport.notesPlaceholder, with: mine).write(to: u, atomically: true, encoding: .utf8)
+        takes[1].note = "Nouvelle note"
+        JamReport.write(takes, azaTitle: "MFR_1 — MÉMOIRE RÉSIDUELLE")
+        let again = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+        check(again.contains(mine) && again.contains("> Nouvelle note") && !again.contains(JamReport.notesPlaceholder),
+              "notes de jam conservées à la régénération")
+        let mod = (try? fm.attributesOfItem(atPath: u.path)[.modificationDate] as? Date) ?? nil
+        Thread.sleep(forTimeInterval: 1.1)
+        JamReport.write(takes, azaTitle: "MFR_1 — MÉMOIRE RÉSIDUELLE")
+        let mod2 = (try? fm.attributesOfItem(atPath: u.path)[.modificationDate] as? Date) ?? nil
+        check(mod != nil && mod == mod2, "rien réécrit si rien n'a changé")
+        print("→ \(u.path)")
+        return ok ? 0 : 1
+    }
+
     static func export(_ args: [String]) -> Int32 {
         guard let dir = args.first else { print("✗ dossier ?"); return 1 }
         guard let e = Sheets.scan(URL(fileURLWithPath: dir), skip: []).first else { print("✗ aucune fiche"); return 1 }

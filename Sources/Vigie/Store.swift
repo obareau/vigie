@@ -187,8 +187,10 @@ final class Store: ObservableObject {
             .sink { [weak self] _ in
                 guard let self else { return }
                 CarnetFile.save(self.carnet)
+                self.refreshReports()
                 self.syncBackup()
             }.store(in: &bag)
+        reportPrints = Self.reportPrints(carnet)
         backup.report = { [weak self] s in DispatchQueue.main.async { self?.backupState = s } }
         // Un disque qui revient : on copie ce qui attendait.
         let ws = NSWorkspace.shared.notificationCenter
@@ -470,6 +472,43 @@ final class Store: ObservableObject {
         persist()
         player.unload()
         recorder.close()
+    }
+
+    // MARK: Compte rendu de jam
+
+    /// Empreinte de chaque groupe (session × jour) au dernier passage : seuls
+    /// les groupes qui ont bougé voient leur compte rendu réécrit.
+    private var reportPrints: [JamReport.Group: Int] = [:]
+
+    private static func reportPrints(_ carnet: [TakeEntry]) -> [JamReport.Group: Int] {
+        Dictionary(grouping: carnet, by: JamReport.group).mapValues { takes in
+            var h = Hasher()
+            for t in takes.sorted(by: { $0.date < $1.date }) {
+                h.combine(t.id); h.combine(t.note); h.combine(t.star); h.combine(t.markers)
+                h.combine(t.files); h.combine(t.labels); h.combine(t.seconds); h.combine(t.azaSession); h.combine(t.clipTimes)
+            }
+            return h.finalize()
+        }
+    }
+
+    func azaTitle(_ id: Int) -> String? { azaSessions?.first { $0.id == id }?.label }
+
+    private func refreshReports() {
+        let now = Self.reportPrints(carnet)
+        let changed = Set(now.filter { reportPrints[$0.key] != $0.value }.keys)
+        reportPrints = now
+        guard !changed.isEmpty else { return }
+        JamReport.refresh(carnet, only: changed, azaTitle: azaTitle)
+    }
+
+    /// Écrit le compte rendu d'un groupe (s'il n'existe pas encore) et l'ouvre.
+    func openReport(_ g: JamReport.Group) {
+        let takes = carnet.filter { JamReport.group($0) == g }
+        guard let u = JamReport.write(takes, azaTitle: takes.compactMap(\.azaSession).first.flatMap(azaTitle)) else {
+            message = "Compte rendu impossible : le dossier des prises de \(g.session) (\(g.day)) a disparu."
+            return
+        }
+        NSWorkspace.shared.open(u)
     }
 
     // MARK: Carnet
