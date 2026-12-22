@@ -13,6 +13,11 @@ final class Player: ObservableObject {
     @Published private(set) var muted: Set<Int> = []
     @Published private(set) var solo: Set<Int> = []
 
+    /// Niveaux gauche et droite de ce qui sort, en dBFS, pour les aiguilles.
+    @Published private(set) var levels: (Double, Double) = (-120, -120)
+    private let meterLock = NSLock()
+    private var meterQueue: [(Float, Float)] = []
+
     /// UID de la sortie ; vide = sortie du système.
     var outputUID = "" { didSet { if oldValue != outputUID { unload() } } }
 
@@ -40,6 +45,23 @@ final class Player: ObservableObject {
             eng.connect(n, to: eng.mainMixerNode, format: f.processingFormat)
             nodes.append(n)
         }
+        // Le bloc arrive toutes les 100 ms environ : on le découpe à 30 images par seconde.
+        eng.mainMixerNode.installTap(onBus: 0, bufferSize: 2048, format: nil) { [weak self] buf, _ in
+            guard let self, let data = buf.floatChannelData else { return }
+            let slice = Int(buf.format.sampleRate / 30)
+            let found = DeckMath.slices(Int(buf.frameLength), slice).map { r -> (Float, Float) in
+                func peak(_ c: Int) -> Float {
+                    var m: Float = 0
+                    vDSP_maxmgv(data[c] + r.lowerBound, 1, &m, vDSP_Length(r.count))
+                    return m
+                }
+                return (peak(0), peak(buf.format.channelCount > 1 ? 1 : 0))
+            }
+            self.meterLock.lock()
+            self.meterQueue += found
+            if self.meterQueue.count > 12 { self.meterQueue.removeFirst(self.meterQueue.count - 12) }
+            self.meterLock.unlock()
+        }
         try eng.start()
         engine = eng
         files = fs
@@ -54,6 +76,7 @@ final class Player: ObservableObject {
     func unload() {
         stopTimer()
         nodes.forEach { $0.stop() }
+        engine?.mainMixerNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil
         nodes = []
@@ -122,6 +145,11 @@ final class Player: ObservableObject {
         let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.position = min(self.now(), self.duration)
+            self.meterLock.lock()
+            let p = self.meterQueue.isEmpty ? (0, 0) : self.meterQueue.removeFirst()
+            self.meterLock.unlock()
+            func fall(_ v: Float, _ old: Double) -> Double { max(v > 0 ? Double(20 * log10(v)) : -120, old - 1.2) }
+            self.levels = (fall(p.0, self.levels.0), fall(p.1, self.levels.1))
             if self.position >= self.duration - 0.01 {
                 self.nodes.forEach { $0.stop() }
                 self.playing = false
@@ -133,7 +161,7 @@ final class Player: ObservableObject {
         timer = t
     }
 
-    private func stopTimer() { timer?.invalidate(); timer = nil }
+    private func stopTimer() { timer?.invalidate(); timer = nil; levels = (-120, -120) }
 }
 
 /// Ondes détaillées des fichiers, calculées à la demande en arrière-plan.

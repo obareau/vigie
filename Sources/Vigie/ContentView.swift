@@ -7,8 +7,9 @@ struct ContentView: View {
         VStack(spacing: 0) {
             Header(store: store)
             Rule()
-            RecBar(store: store, live: store.live)
-            LiveStrip(store: store, live: store.live)
+            Deck(store: store, live: store.live, player: store.player)
+            Rule()
+            DeckRail(store: store)
             Rule()
             if store.micDenied {
                 Banner(text: "Accès au micro refusé : les entrées restent muettes.", action: "Réglages…") { store.openPrivacy() }

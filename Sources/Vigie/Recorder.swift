@@ -261,6 +261,11 @@ final class Recorder {
         guard let c = input.ctx, channels > 0 else { return [] }
         var out = [Float](repeating: 0, count: channels)
         out.withUnsafeMutableBufferPointer { vinput_take_peaks(c, $0.baseAddress, UInt32(channels)) }
+        if demoTone != nil {
+            lock.lock()
+            for i in out.indices where i < demoPeaks.count { out[i] = max(out[i], demoPeaks[i]); demoPeaks[i] = 0 }
+            lock.unlock()
+        }
         return out
     }
 
@@ -290,8 +295,39 @@ final class Recorder {
         while true {
             let n = Int(vinput_read(ctx, ptrs, UInt32(chunk)))
             if n == 0 { break }
+            if let d = demoTone { addDemo(d, ptrs, n) }
             process(ptrs, n)
         }
+    }
+
+    /// Démo : `on` secondes de notes puis `off` de silence, en boucle, ajoutées à
+    /// l'entrée en temps réel. Les vumètres bougent donc comme avec un vrai synthé.
+    struct DemoTone { var on: Double; var off: Double; var gain: Float }
+    var demoTone: DemoTone?
+    private var demoFrame = 0
+    private var demoPeaks: [Float] = []
+
+    private func addDemo(_ d: DemoTone, _ ptrs: UnsafeMutablePointer<UnsafeMutablePointer<Float>?>, _ n: Int) {
+        let notes: [Double] = [110, 130.8, 146.8, 164.8, 196, 220, 261.6, 293.7]
+        var peaks = [Float](repeating: 0, count: channels)
+        for c in 0..<channels {
+            guard let b = ptrs[c] else { continue }
+            let step = 0.25 * Double(1 + c % 4)
+            for k in 0..<n {
+                let t = Double(demoFrame + k) / sampleRate, inLoop = t.truncatingRemainder(dividingBy: d.on + d.off)
+                guard inLoop < d.on else { continue }
+                let i = Int(t / step), local = t - Double(i) * step
+                let f = notes[(i * (3 + c) + c) % notes.count]
+                let env = exp(-local * (4 + Double(c % 3) * 3)) * min(1, local * 200) * (0.6 + 0.4 * sin(t * 0.9 + Double(c)))
+                let v = d.gain / (1 + Float(c / 2) * 0.35) * Float(env * sin(2 * .pi * f * t))
+                b[k] += v
+                peaks[c] = max(peaks[c], abs(v))
+            }
+        }
+        demoFrame += n
+        lock.lock()
+        if demoPeaks.count != channels { demoPeaks = peaks } else { for c in 0..<channels { demoPeaks[c] = max(demoPeaks[c], peaks[c]) } }
+        lock.unlock()
     }
 
     private func process(_ ptrs: UnsafeMutablePointer<UnsafeMutablePointer<Float>?>, _ n: Int) {

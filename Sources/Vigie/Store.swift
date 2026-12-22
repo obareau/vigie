@@ -63,8 +63,12 @@ struct Settings: Codable {
         aza = (try? c.decodeIfPresent(AZARef.self, forKey: .aza)) ?? nil
     }
 
+    /// Essais : VIGIE_SUPPORT=<dossier> range réglages et carnet ailleurs, sans toucher aux vrais.
+    static let demoFolder = ProcessInfo.processInfo.environment["VIGIE_SUPPORT"].flatMap { $0.isEmpty ? nil : $0 }
+    static var isDemo: Bool { demoFolder != nil }
+
     static var url: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = demoFolder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Vigie", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("settings.json")
@@ -245,6 +249,7 @@ final class Store: ObservableObject {
             let len = max(1, Double(v) ?? 1.5)
             // VIGIE_TONE_GAIN=1.6 : notes trop fortes, pour essayer l'alerte de saturation.
             let gain = Float(ProcessInfo.processInfo.environment["VIGIE_TONE_GAIN"] ?? "") ?? 0.5
+            if Settings.isDemo { recorder.demoTone = .init(on: len, off: 4, gain: gain); return }
             let t = Timer(timeInterval: len + 4, repeats: true) { [weak self] _ in
                 self?.recorder.injectTone(seconds: len, amplitude: gain)
             }

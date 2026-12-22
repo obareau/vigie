@@ -8,7 +8,7 @@ struct VigieApp: App {
     var body: some Scene {
         WindowGroup("Vigie", id: "main") {
             ContentView(store: AppDelegate.store)
-                .frame(minWidth: 1340, minHeight: 680)
+                .frame(minWidth: 1340, minHeight: 740)
                 .preferredColorScheme(.dark)
                 .modifier(KeepOpenWindow())
         }
@@ -58,6 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let bar = MenuBar(store: store)
         bar.showWindow = { Self.showMain() }
         menuBar = bar
+
+        // Une démo ne prend pas les raccourcis globaux de la vraie Vigie.
+        guard !Settings.isDemo else { return }
 
         // ⌃⌥⌘R enregistrer/arrêter · ⌃⌥⌘G garder · ⌃⌥⌘E repère · ⌃⌥⌘A mode auto — de n'importe où.
         var taken: [String] = []

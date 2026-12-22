@@ -12,6 +12,15 @@ App native SwiftUI pour macOS 13 (Ventura) et plus récent, sur Apple Silicon co
 
 **[Dernière version](https://github.com/obareau/vigie/releases/latest)** : décompresser le zip, glisser **Vigie.app** dans Applications, puis au premier lancement faire clic droit → **Ouvrir**. macOS demande ensuite l'accès au micro : c'est ce qui permet à Vigie d'entendre ton interface.
 
+## La platine
+
+Vigie se lit de loin, les mains sur les machines :
+
+- **les bobines** tournent pendant une prise et pendant la réécoute, la bande passe de gauche à droite ;
+- **les vumètres à aiguille** suivent le son en direct : une aiguille par piste armée s'il y en a une ou deux, la plus forte au-delà, avec son nom ; en réécoute, la gauche et la droite de ce qui sort. Le trait orange est le seuil du mode auto ;
+- **l'onde** s'imprime sur la bande, repères compris ;
+- **la touche GARDER** montre combien de secondes la mémoire tient, sur sa jauge.
+
 ## Trois façons de ne rien perdre
 
 **Enregistrer** (⌘R) : un bouton, et toutes les entrées armées partent en même temps. Le pré-roll (0 à 5 s) ajoute les secondes qui précèdent l'appui : l'attaque de la première note est dans le fichier.
@@ -37,7 +46,7 @@ WAV 24 bits à la fréquence de l'interface, un fichier mono par entrée, ou st�
 
 ![Le carnet : prises, repères, notes](docs/carnet.png)
 
-Toutes les prises s'empilent par jour, avec leur onde. Une prise s'ouvre en dessous :
+Chaque prise est une cassette : son étiquette est dessinée à partir de son nom, et passe à l'orange pour un favori. Toutes s'empilent par jour, avec leur onde. Une prise s'ouvre au-dessus de la liste, et cliquer sa cassette la joue :
 
 - **réécoute** (⌘P) synchronisée de toutes les pistes, avec muet et solo par piste, sur la sortie de ton choix (menu **ÉCOUTE**) ;
 - **onde par piste**, cliquer ou glisser pour se déplacer ;
@@ -187,6 +196,7 @@ bash build_app.sh --install  # → ~/Applications/Vigie.app
 Essais sans interface graphique :
 
 ```bash
+bash scripts/check_design.sh                        # calculs de la platine et des étiquettes
 swift build
 .build/debug/Vigie --selftest "XR18" 3              # 3 s sur toutes les entrées, repères relus
 .build/debug/Vigie --selftest-auto "XR18" /tmp/v 1,2 # autorec sur des notes injectées
@@ -198,6 +208,7 @@ swift build
 .build/debug/Vigie --selftest-aza                       # séances AZA que propose le menu
 VIGIE_TONE=9 build/Vigie.app/Contents/MacOS/Vigie   # l'app reçoit 9 s de notes toutes les 13 s
 VIGIE_TONE=9 VIGIE_TONE_GAIN=1.6 build/Vigie.app/Contents/MacOS/Vigie   # notes trop fortes : alerte de saturation
+VIGIE_SUPPORT=/tmp/vigie-demo VIGIE_TONE=9 build/Vigie.app/Contents/MacOS/Vigie   # réglages et carnet à part, notes en temps réel
 ```
 
 ## Sous le capot
@@ -221,6 +232,8 @@ L'audio est lu par Core Audio (AUHAL) à la fréquence native de l'interface. Le
 | `Player.swift` | Réécoute multipiste (AVAudioEngine), ondes calculées avec vDSP |
 | `Store.swift` | État de l'app, réglages, liens entre moteur et interface |
 | `HotKeys.swift`, `MenuBar.swift` | Raccourcis globaux (Carbon) et barre des menus |
+| `Deck.swift`, `DeckMath.swift` | La platine : bobines, bande, vumètres, touches |
+| `Cassette.swift`, `Motif.swift` | Les cassettes et leur étiquette tramée |
 | `RecPanel.swift`, `CarnetView.swift`, `ContentView.swift`, `Theme.swift` | Interface et charte (noir, orange `#F97316`, Menlo) |
 
 ## Licence

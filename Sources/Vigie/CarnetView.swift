@@ -8,6 +8,7 @@ enum Fmt {
     static let full: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "fr_FR"); f.dateFormat = "EEEE d MMMM yyyy 'à' HH:mm:ss"; return f
     }()
+    static let label: DateFormatter = { let f = DateFormatter(); f.dateFormat = "dd.MM.yy HH'h'mm"; return f }()
     static func dur(_ t: Double) -> String {
         let s = Int(t.rounded(.down))
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
@@ -86,6 +87,10 @@ struct CarnetView: View {
 
             if shown.isEmpty {
                 VStack(spacing: 6) {
+                    if store.carnet.isEmpty {
+                        Cassette(title: "PREMIÈRE PRISE", line: "bande vierge", seed: "vierge").frame(width: 230).padding(.bottom, 12)
+                            .accessibilityHidden(true)
+                    }
                     Text(store.carnet.isEmpty ? "Le carnet est vide." : "Aucune prise ne correspond.")
                     Text(store.carnet.isEmpty ? "⌘R pour enregistrer, AUTO pour laisser Vigie guetter,\n⌘G pour garder ce que tu viens de jouer." : "")
                         .multilineTextAlignment(.center)
@@ -158,6 +163,9 @@ struct TakeRow: View {
             }
             .buttonStyle(.plain)
             .help("Favori")
+
+            MiniCassette(seed: entry.stem, star: entry.star).equatable().frame(width: 42, height: 27)
+                .opacity(missing ? 0.3 : 1)
 
             Text(Fmt.hour.string(from: entry.date)).foregroundColor(Theme.muted).frame(width: 62, alignment: .leading)
 
@@ -282,14 +290,26 @@ struct TakeDetail: View {
                 Text("Fichiers introuvables : déplacés ou effacés hors de Vigie.")
                     .font(Theme.mono(10)).foregroundColor(Theme.accent)
             } else {
-                ScrollView {
-                    VStack(spacing: 3) {
-                        ForEach(Array(entry.files.enumerated()), id: \.offset) { i, path in
-                            trackLine(i, path)
+                HStack(alignment: .top, spacing: 14) {
+                    Button { store.play(entry) } label: {
+                        Cassette(title: entry.session, line: Fmt.label.string(from: entry.date) + " · " + Fmt.dur(entry.seconds),
+                                 seed: entry.stem, star: entry.star, progress: position / duration,
+                                 angle: (position * 200).truncatingRemainder(dividingBy: 360))
+                            .frame(width: 206, height: 130)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(loaded && player.playing ? "Mettre en pause" : "Lire la prise")
+                    .help("Lecture / pause")
+                    ScrollView {
+                        VStack(spacing: 3) {
+                            ForEach(Array(entry.files.enumerated()), id: \.offset) { i, path in
+                                trackLine(i, path)
+                            }
                         }
                     }
+                    .frame(height: min(217, CGFloat(entry.files.count) * (laneHeight + 3)))
                 }
-                .frame(maxHeight: entry.files.count > 4 ? 250 : CGFloat(entry.files.count) * (laneHeight + 3))
             }
 
             if !entry.clipTimes.isEmpty {
