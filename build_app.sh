@@ -7,7 +7,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="$HERE/build"
 APP="$BUILD/Vigie.app"
-VERSION="1.8.0"
+VERSION="1.9.0"
 
 echo "▸ compilation release (arm64 + x86_64)"
 ARCHS=(--arch arm64 --arch x86_64)

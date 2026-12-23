@@ -181,6 +181,9 @@ final class Backup {
         }
     }
 
+    /// Ces prises ont changé de dossier : leur fiche est à comparer de nouveau.
+    func forget(_ ids: [UUID]) { queue.async { ids.forEach { self.written[$0] = nil } } }
+
     private func pass(_ entries: [TakeEntry], _ dest: URL?) {
         guard let dest else { report(.off); return }
         let fm = FileManager.default

@@ -93,10 +93,11 @@ enum CarnetFile {
         return (try? dec.decode([TakeEntry].self, from: data)) ?? []
     }
 
-    static func save(_ entries: [TakeEntry]) {
+    @discardableResult
+    static func save(_ entries: [TakeEntry]) -> Bool {
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
-        guard let data = try? enc.encode(entries) else { return }
+        guard let data = try? enc.encode(entries) else { return false }
         // Une copie de l'ancien carnet avant d'écraser : jamais de perte.
         let fm = FileManager.default
         if fm.fileExists(atPath: url.path) {
@@ -104,7 +105,7 @@ enum CarnetFile {
             try? fm.removeItem(at: bak)
             try? fm.copyItem(at: url, to: bak)
         }
-        try? data.write(to: url, options: .atomic)
+        return (try? data.write(to: url, options: .atomic)) != nil
     }
 }
 

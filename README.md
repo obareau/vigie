@@ -53,6 +53,24 @@ Chaque prise est une cassette : son étiquette est dessinée à partir de son no
 - **favori**, **note** libre (patch, tonalité, tempo, idée à reprendre…), **corbeille** (vers la corbeille du Mac, jamais d'effacement définitif) ;
 - filtres **★** et **SESSION**, recherche dans les notes, **▶ DERNIÈRE** (⌘L) pour réécouter la prise qu'on vient de jouer.
 
+## Disques et sessions
+
+![Les disques, et les sessions à déplacer ou à jeter](docs/disques.png)
+
+Le bouton **DISQUE DE TRAVAIL** de l'en-tête (⌘D, ou **SESSIONS** dans le carnet) ouvre le panneau des disques : ce Mac, les disques branchés, les partages réseau. Chaque disque se remplit du bord vers le centre comme un vrai : en gris ce qu'il contient, en orange tes prises. Dessous, la place libre et le temps d'enregistrement qu'elle représente avec les pistes armées.
+
+**Choisir où l'on travaille** : un clic sur un disque, et les prises suivantes y vont, dans un dossier `Vigie`. **AUTRE DOSSIER…** pour un emplacement précis. Le carnet garde les prises de tous les disques déjà utilisés.
+
+**Un disque débranché** ne coûte pas une jam :
+
+- les prises suivantes vont sur ce Mac, un bandeau le dit, et Vigie revient sur le disque quand il est rebranché ;
+- s'il part en pleine prise, ce qui était écrit est réparé à son retour ;
+- ses prises restent au carnet, marquées **DÉBRANCHÉ**.
+
+**Déplacer une session** : la glisser sur un disque, ou **DÉPLACER ▾**. La flèche ▸ déplie ses jours, pour n'en déplacer qu'un. Pistes, exports, fiches, notes et compte rendu suivent. Chaque fichier est relu sur le disque d'arrivée et comparé (SHA-256) **avant** que l'original soit retiré. Une prise qui démarre met la copie en pause ; **ARRÊTER** laisse chaque prise entière, d'un côté ou de l'autre. Un fichier du même nom mais différent n'est jamais écrasé.
+
+**Jeter une session** : **CORBEILLE**, après confirmation (nombre de prises, durée, taille, favoris). Tout va dans la corbeille du Finder, jamais d'effacement définitif : la place se libère quand tu la vides. Les fichiers qui ne viennent pas de Vigie restent où ils sont, et la **COPIE** garde ce qu'elle a déjà. Sur un partage réseau sans corbeille, Vigie ne jette rien et le dit.
+
 ## Saturation
 
 Une prise saturée ne se rattrape pas : Vigie le dit pendant qu'on joue, en grand, pour qu'on le voie les mains sur les machines.
@@ -132,7 +150,7 @@ Ableton Live, AZA, le Finder et Vigie (réécoute, ondes, export, glisser) lisen
 
 **Une fiche à côté de chaque prise.** Avec ses WAV, chaque prise a sa fiche `…_18h55m40.vigie.json` : session, date, pistes, durée, repères, note, favori. Elle est tenue à jour quand tu changes une note ou une étoile. Le dossier des prises se décrit donc tout seul, sans dépendre du carnet de l'app.
 
-**Le carnet se reconstruit depuis le disque.** Au lancement, et quand tu changes de dossier, Vigie relit les fiches :
+**Le carnet se reconstruit depuis le disque.** Au lancement, quand tu changes de dossier et quand un disque revient, Vigie relit les fiches :
 
 - une prise absente du carnet y revient (carnet effacé, nouveau Mac, prises copiées d'ailleurs) ;
 - une prise dont le dossier a été déplacé est retrouvée à son nouvel emplacement.
@@ -158,6 +176,7 @@ Dans la fenêtre :
 | ⇧⌘E | Exporter la prise ouverte |
 | ⌘P | Lire / pause la prise ouverte |
 | ⌘L | Réécouter la dernière prise |
+| ⌘D | Disques et sessions |
 
 Partout, même quand Vigie est en arrière-plan (sans autorisation d'accessibilité) :
 
@@ -174,7 +193,7 @@ Vigie vit aussi dans la barre des menus : ◉ en veille, ◉ AUTO en mode auto, 
 
 | Quoi | Où |
 |---|---|
-| Les prises | `~/Music/Vigie/<Session>/<jour>/` (dossier au choix) |
+| Les prises | `~/Music/Vigie/<Session>/<jour>/` sur ce Mac, `Vigie/<Session>/<jour>/` sur un autre disque (dossier au choix) |
 | Le carnet | `~/Library/Application Support/Vigie/carnet.json` (+ `carnet.bak.json`) |
 | Les réglages | `~/Library/Application Support/Vigie/settings.json` |
 | Les fiches de prise | à côté des WAV, `<stem>.vigie.json` |
@@ -205,6 +224,7 @@ swift build
 .build/debug/Vigie --selftest-export ~/Music/Vigie     # exporte la première prise trouvée
 .build/debug/Vigie --selftest-report /tmp/vigie-cr      # compte rendu sur des prises factices
 .build/debug/Vigie --selftest-archive a.wav b.wav     # archive ces WAV en FLAC (vérifiés, WAV à la corbeille)
+.build/debug/Vigie --selftest-disks /Volumes/A /Volumes/B  # déplacement et corbeille, sur de fausses prises
 .build/debug/Vigie --selftest-aza                       # séances AZA que propose le menu
 VIGIE_TONE=9 build/Vigie.app/Contents/MacOS/Vigie   # l'app reçoit 9 s de notes toutes les 13 s
 VIGIE_TONE=9 VIGIE_TONE_GAIN=1.6 build/Vigie.app/Contents/MacOS/Vigie   # notes trop fortes : alerte de saturation
@@ -229,6 +249,8 @@ L'audio est lu par Core Audio (AUHAL) à la fréquence native de l'interface. Le
 | `AZALink.swift` | Lecture des séances AZA (menu AZA) |
 | `Archive.swift` | Archivage FLAC vérifié |
 | `Backup.swift` | Fiches de prise, relecture du dossier, copie sur un second disque |
+| `Disks.swift`, `StoreDisks.swift`, `DisksView.swift` | Disques présents, disque de travail, panneau dessiné |
+| `Mover.swift` | Déplacement vérifié des sessions, mise à la corbeille |
 | `Player.swift` | Réécoute multipiste (AVAudioEngine), ondes calculées avec vDSP |
 | `Store.swift` | État de l'app, réglages, liens entre moteur et interface |
 | `HotKeys.swift`, `MenuBar.swift` | Raccourcis globaux (Carbon) et barre des menus |

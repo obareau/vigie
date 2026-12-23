@@ -71,6 +71,9 @@ struct CarnetView: View {
                         .disabled(store.recording)
                         .help("Passer en FLAC (sans perte) les prises de plus de \(Archive.defaultDays) jours, hors favoris")
                 }
+                Button("SESSIONS") { store.showDisks = true }
+                    .buttonStyle(FlatButton())
+                    .help("Déplacer des sessions sur un autre disque, ou les jeter (⌘D)")
                 Button("▶ DERNIÈRE") { store.playLast() }
                     .buttonStyle(FlatButton())
                     .keyboardShortcut("l", modifiers: .command)
@@ -206,7 +209,7 @@ struct TakeRow: View {
                     .padding(.horizontal, 3).overlay(Rectangle().stroke(Theme.line, lineWidth: 1))
             }
             if missing {
-                Text("ABSENTE").font(Theme.mono(8, .bold)).foregroundColor(Theme.accent)
+                Text(store.absentDisk(entry) != nil ? "DÉBRANCHÉ" : "ABSENTE").font(Theme.mono(8, .bold)).foregroundColor(Theme.accent)
             }
             Button { store.play(entry) } label: {
                 Text(playing ? "❚❚" : "▶").font(Theme.mono(11, .bold))
@@ -287,7 +290,8 @@ struct TakeDetail: View {
             }
 
             if missing {
-                Text("Fichiers introuvables : déplacés ou effacés hors de Vigie.")
+                Text(store.absentDisk(entry).map { "Disque « \($0) » débranché : rebranche-le pour écouter cette prise." }
+                     ?? "Fichiers introuvables : déplacés ou effacés hors de Vigie.")
                     .font(Theme.mono(10)).foregroundColor(Theme.accent)
             } else {
                 HStack(alignment: .top, spacing: 14) {

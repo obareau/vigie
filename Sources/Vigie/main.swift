@@ -40,6 +40,9 @@ if let i = args.firstIndex(of: "--selftest-archive") {
 if let i = args.firstIndex(of: "--selftest-report") {
     exit(SelfTest.report(Array(args.dropFirst(i + 1))))
 }
+if let i = args.firstIndex(of: "--selftest-disks") {
+    exit(SelfTest.disks(Array(args.dropFirst(i + 1))))
+}
 if let i = args.firstIndex(of: "--selftest-play") {
     exit(SelfTest.play(Array(args.dropFirst(i + 1))))
 }

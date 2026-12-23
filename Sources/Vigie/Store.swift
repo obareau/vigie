@@ -32,7 +32,9 @@ struct AZARef: Codable, Equatable {
 /// Réglages persistants ; décodage tolérant.
 struct Settings: Codable {
     var session = "Session"
-    var baseFolder = NSHomeDirectory() + "/Music/Vigie"
+    var baseFolder = Settings.macFolder
+    var folders: [String] = []      // tous les dossiers de prises déjà choisis, sur tous les disques
+    var toRepair: [UUID] = []       // prises coupées par un disque arraché : à réparer à son retour
     var deviceUID: String?
     var outputUID = ""
     var tracks: [String: [TrackSetting]] = [:]
@@ -51,6 +53,8 @@ struct Settings: Codable {
         func get<T: Decodable>(_ k: CodingKeys, _ v: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: k)) ?? nil) ?? v }
         session = get(.session, def.session)
         baseFolder = get(.baseFolder, def.baseFolder)
+        folders = get(.folders, [])
+        toRepair = get(.toRepair, [])
         deviceUID = (try? c.decodeIfPresent(String.self, forKey: .deviceUID)) ?? nil
         outputUID = get(.outputUID, "")
         tracks = get(.tracks, [:])
@@ -66,6 +70,8 @@ struct Settings: Codable {
     /// Essais : VIGIE_SUPPORT=<dossier> range réglages et carnet ailleurs, sans toucher aux vrais.
     static let demoFolder = ProcessInfo.processInfo.environment["VIGIE_SUPPORT"].flatMap { $0.isEmpty ? nil : $0 }
     static var isDemo: Bool { demoFolder != nil }
+    /// Le dossier des prises sur ce Mac ; une démo a le sien.
+    static let macFolder = demoFolder.map { $0 + "/Prises" } ?? NSHomeDirectory() + "/Music/Vigie"
 
     static var url: URL {
         let dir = demoFolder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -133,12 +139,22 @@ final class Store: ObservableObject {
     @Published private(set) var sampleRate: Double = 0
     @Published private(set) var dropped: UInt64 = 0
 
+    // Disques (StoreDisks.swift)
+    @Published var disks: [Disk] = []
+    @Published var mountedIDs: Set<String> = Disks.mounted()
+    @Published var moving: MoveState?
+    @Published var trashing = false
+    @Published var sizes: [UUID: Int64] = [:]
+    @Published var showDisks = false
+    var mover: Mover?
+    let moveQueue = DispatchQueue(label: "vigie.deplacement", qos: .utility)
+
     let recorder = Recorder()
     let live = Live()
     let player = Player()
     let waves = WaveCache()
     let backup = Backup()
-    private var settings: Settings
+    var settings: Settings
     private var bag = Set<AnyCancellable>()
     private var meterTimer: Timer?
     private var ticks = 0
@@ -198,9 +214,12 @@ final class Store: ObservableObject {
         backup.report = { [weak self] s in DispatchQueue.main.async { self?.backupState = s } }
         // Un disque qui revient : on copie ce qui attendait.
         let ws = NSWorkspace.shared.notificationCenter
-        for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+        for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
+            // Tout de suite : si le disque de travail est parti, la prochaine prise va sur ce Mac.
+            ws.publisher(for: n).receive(on: RunLoop.main)
+                .sink { [weak self] _ in self?.refreshMounts() }.store(in: &bag)
             ws.publisher(for: n).delay(for: .seconds(1), scheduler: RunLoop.main)
-                .sink { [weak self] _ in self?.syncBackup() }.store(in: &bag)
+                .sink { [weak self] _ in self?.disksChanged() }.store(in: &bag)
         }
         // Ondes détaillées de la prise choisie, calculées dès la sélection.
         $selectedID.receive(on: RunLoop.main)
@@ -209,7 +228,7 @@ final class Store: ObservableObject {
                 self.waves.request(e.files)
             }.store(in: &bag)
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
-            .sink { [weak self] _ in self?.refreshMissing(); self?.syncBackup(); self?.refreshAZA() }.store(in: &bag)
+            .sink { [weak self] _ in self?.refreshMissing(); self?.refreshDisk(); self?.syncBackup(); self?.refreshAZA() }.store(in: &bag)
         // Un nom de session tapé à la main défait le lien avec AZA.
         $session.sink { [weak self] v in
             guard let self, let a = self.aza, a.name != v else { return }
@@ -238,6 +257,7 @@ final class Store: ObservableObject {
         meterTimer = t
         refreshDisk()
         refreshMissing()
+        repairReturned()
         recoverInterrupted()
         selectedID = carnet.first?.id
         rescan()
@@ -336,10 +356,10 @@ final class Store: ObservableObject {
 
     private var config: RecConfig {
         RecConfig(auto: auto, threshold: Float(pow(10, thresholdDB / 20)), stopAfter: stopAfter,
-                  preroll: preroll, retroMinutes: retroMinutes, groups: groups, base: baseFolder, session: session)
+                  preroll: preroll, retroMinutes: retroMinutes, groups: groups, base: activeBase, session: session)
     }
 
-    private func pushConfig() { recorder.configure(config) }
+    func pushConfig() { recorder.configure(config) }
 
     // MARK: Prise
 
@@ -438,9 +458,13 @@ final class Store: ObservableObject {
             flashMessage("◆ REPÈRE \(live.markers.count)")
         case .error(let m):
             message = m
+            refreshMounts()
             if m.hasPrefix("Rien à garder") { flashMessage("RIEN À GARDER") }
             if recording { recorder.stopManual() }
-            if !recording && auto && m.hasPrefix("Enregistrement impossible") { auto = false }
+            // Disque de travail parti : le mode auto continue, sur ce Mac.
+            if !recording && auto && m.hasPrefix("Enregistrement impossible") {
+                if baseAbsent { pushConfig() } else { auto = false }
+            }
         }
     }
 
@@ -463,6 +487,11 @@ final class Store: ObservableObject {
             let when = ranges.prefix(4).map { entry.clipRangeText($0, Fmt.dur) }.joined(separator: ", ") + (ranges.count > 4 ? "…" : "")
             message = "Prise \(Naming.time(entry.date)) saturée : \(names) (à \(when)). Baisse le gain sur la machine ou l'interface."
         }
+        if let f = entry.files.first, !Disks.isMounted(f) {
+            settings.toRepair.append(entry.id)
+            settings.save()
+            message = "« \(Disks.name(of: Disks.id(of: f))) » a été débranché pendant la prise. Rebranche-le : Vigie réparera ce qui a été écrit."
+        }
         carnet.insert(entry, at: 0)
         waves.forget(entry.files)
         if !player.playing { selectedID = entry.id }
@@ -472,6 +501,7 @@ final class Store: ObservableObject {
 
     /// À la fermeture : on termine proprement la prise (en-têtes WAV écrits).
     func shutdown() {
+        mover?.cancel()
         if let r = recorder.finish() { finishTake(r) }
         CarnetFile.save(carnet)
         persist()
@@ -499,6 +529,9 @@ final class Store: ObservableObject {
     func azaTitle(_ id: Int) -> String? { azaSessions?.first { $0.id == id }?.label }
 
     private func refreshReports() {
+        // Pendant un déplacement, un compte rendu réécrit au mauvais endroit
+        // séparerait les notes : on attend la fin.
+        guard moving == nil else { return }
         let now = Self.reportPrints(carnet)
         let changed = Set(now.filter { reportPrints[$0.key] != $0.value }.keys)
         reportPrints = now
@@ -551,7 +584,7 @@ final class Store: ObservableObject {
 
     /// Archive les prises une à une, hors enregistrement ; s'arrête si une prise commence.
     func archive(_ entries: [TakeEntry]) {
-        guard archiving == nil else { return }
+        guard archiving == nil, idleDisks else { return }
         archiveQueue = entries.filter { Archive.canArchive($0) && !missing.contains($0.id) }.map(\.id)
         archiveSaved = 0; archiveDone = 0; archiveFailed = []
         archiveNext(total: archiveQueue.count)
@@ -593,6 +626,8 @@ final class Store: ObservableObject {
     }
 
     func trash(_ e: TakeEntry) {
+        guard idleDisks else { return }
+        if let d = absentDisk(e) { message = "Disque « \(d) » débranché : rebranche-le pour jeter cette prise."; return }
         if player.takeID == e.id { player.unload() }
         let existing = (e.urls + [Sheets.url(e)].compactMap { $0 }).filter { FileManager.default.fileExists(atPath: $0.path) }
         let finish = { [weak self] in
@@ -610,9 +645,14 @@ final class Store: ObservableObject {
         }
     }
 
+    /// En tâche de fond : un partage réseau endormi peut mettre du temps à répondre.
     func refreshMissing() {
-        let fm = FileManager.default
-        missing = Set(carnet.filter { e in !e.files.allSatisfy { fm.fileExists(atPath: $0) } }.map(\.id))
+        let all = carnet.map { ($0.id, $0.files) }, on = Disks.mounted()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let fm = FileManager.default
+            let gone = Set(all.filter { _, files in !files.allSatisfy { on.contains(Disks.id(of: $0)) && fm.fileExists(atPath: $0) } }.map(\.0))
+            DispatchQueue.main.async { if self.missing != gone { self.missing = gone } }
+        }
     }
 
     // MARK: Divers
@@ -623,12 +663,8 @@ final class Store: ObservableObject {
         p.canChooseFiles = false
         p.canCreateDirectories = true
         p.prompt = "Choisir"
-        p.directoryURL = baseFolder
-        if p.runModal() == .OK, let url = p.url {
-            baseFolder = url
-            refreshDisk()
-            rescan()
-        }
+        p.directoryURL = activeBase
+        if p.runModal() == .OK, let url = p.url { work(in: url) }
     }
 
     // MARK: AZA
@@ -661,8 +697,7 @@ final class Store: ObservableObject {
         p.message = "Dossier de copie : de préférence sur un autre disque que les prises."
         p.directoryURL = backupFolder ?? URL(fileURLWithPath: "/Volumes", isDirectory: true)
         guard p.runModal() == .OK, let url = p.url?.standardizedFileURL else { return }
-        let a = url.path + "/", b = baseFolder.standardizedFileURL.path + "/"
-        if a.hasPrefix(b) || b.hasPrefix(a) {
+        if allFolders.contains(where: { Self.nested(url, $0) }) {
             message = "Le dossier de copie ne peut pas être dans le dossier des prises, ni l'inverse."
             return
         }
@@ -687,16 +722,20 @@ final class Store: ObservableObject {
     /// n'y sont pas (carnet perdu, prises copiées d'ailleurs) et retrouve
     /// celles dont le dossier a bougé.
     func rescan() {
-        let folder = baseFolder
-        let fm = FileManager.default
-        let known = Set(carnet.filter { $0.files.allSatisfy { fm.fileExists(atPath: $0) } }.map(\.id))
+        guard moving == nil else { return }
+        let on = Disks.mounted()
+        let folders = allFolders.filter { on.contains(Disks.id(of: $0.path)) }
+        let entries = carnet.map { ($0.id, $0.files) }
         DispatchQueue.global(qos: .utility).async {
-            let found = Sheets.scan(folder, skip: known)
+            let fm = FileManager.default
+            let known = Set(entries.filter { $0.1.allSatisfy { on.contains(Disks.id(of: $0)) && fm.fileExists(atPath: $0) } }.map(\.0))
+            let found = folders.flatMap { Sheets.scan($0, skip: known) }
             DispatchQueue.main.async { self.merge(found) }
         }
     }
 
     private func merge(_ found: [TakeEntry]) {
+        guard moving == nil, !trashing else { return }
         var added = 0, moved = 0
         for f in found {
             if let i = carnet.firstIndex(where: { $0.id == f.id }) {
@@ -728,8 +767,8 @@ final class Store: ObservableObject {
 
     func reveal(_ e: TakeEntry) { NSWorkspace.shared.activateFileViewerSelecting(e.urls) }
     func revealFolder() {
-        let dir = Naming.folder(base: baseFolder, session: session, date: Date())
-        let target = FileManager.default.fileExists(atPath: dir.path) ? dir : baseFolder
+        let dir = Naming.folder(base: activeBase, session: session, date: Date())
+        let target = FileManager.default.fileExists(atPath: dir.path) ? dir : activeBase
         try? FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         NSWorkspace.shared.open(target)
     }
@@ -779,20 +818,25 @@ final class Store: ObservableObject {
     }
 
     func refreshDisk() {
-        try? FileManager.default.createDirectory(at: baseFolder, withIntermediateDirectories: true)
-        let v = try? baseFolder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        freeBytes = v?.volumeAvailableCapacityForImportantUsage ?? 0
+        let base = activeBase
+        DispatchQueue.global(qos: .userInitiated).async {
+            try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+            let f = Disks.free(base)
+            DispatchQueue.main.async { if base == self.activeBase { self.freeBytes = f } }
+        }
+        if showDisks { refreshDisks(); refreshSizes() }
     }
 
     /// Heures d'enregistrement restantes avec les pistes armées.
-    var hoursLeft: Double? {
+    var hoursLeft: Double? { hours(in: freeBytes) }
+    func hours(in free: Int64) -> Double? {
         let perSec = Double(max(armedChannels, 1)) * max(sampleRate, 48000) * 3
-        return freeBytes > 0 ? Double(freeBytes) / perSec / 3600 : nil
+        return free > 0 ? Double(free) / perSec / 3600 : nil
     }
 
     private var trackSettings: [TrackSetting] { tracks.map { TrackSetting(name: $0.name, armed: $0.armed, linked: $0.linked) } }
 
-    private func persist() {
+    func persist() {
         settings.session = session
         settings.baseFolder = baseFolder.path
         settings.outputUID = outputUID
